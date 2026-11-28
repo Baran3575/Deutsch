@@ -1,8 +1,10 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -65,6 +67,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.FirebaseRuntime
 import com.example.data.HalloDeutschRepository
+import com.example.data.HalloDeutschStore
+import com.example.data.LocalHalloDeutschStore
 import com.example.data.UiState
 import com.example.data.UserProgress
 import com.example.data.rememberGermanTts
@@ -85,6 +89,7 @@ import com.google.firebase.auth.FirebaseAuth
 
 private const val PREFS_NAME = "hallodeutsch_prefs"
 private const val KEY_THEME_MODE = "theme_mode"
+private const val KEY_OFFLINE_SESSION_ACTIVE = "offline_session_active"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +115,22 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
+            }
+
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+                onDispose {}
             }
 
             HalloDeutschTheme(darkTheme = darkTheme) {
@@ -145,8 +166,18 @@ fun AppContent(
     onChangeThemeMode: (AppThemeMode) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val prefs = remember(context) {
+        runCatching { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
+    }
     val firebaseAuth = remember(context) { FirebaseRuntime.authOrNull(context) }
     var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
+    var offlineSessionActive by remember(firebaseAuth) {
+        mutableStateOf(
+            firebaseAuth == null &&
+                runCatching { prefs?.getBoolean(KEY_OFFLINE_SESSION_ACTIVE, false) ?: false }
+                    .getOrDefault(false)
+        )
+    }
 
     DisposableEffect(firebaseAuth) {
         if (firebaseAuth == null) {
@@ -160,68 +191,117 @@ fun AppContent(
         }
     }
 
-    val user = currentUser
-    if (firebaseAuth == null || user == null) {
-        AuthScreen(
-            firebaseConfigured = firebaseAuth != null,
-            onAuthSuccess = { currentUser = FirebaseRuntime.authOrNull(context)?.currentUser }
-        )
-    } else {
-        val uid = user.uid
-        val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Öğrenci"
-        key(uid) {
-            AuthenticatedHalloDeutschApp(
-                firebaseAuth = firebaseAuth,
-                currentUserId = uid,
-                initialDisplayName = displayName,
-                userEmail = user.email,
-                themeMode = themeMode,
-                onChangeThemeMode = onChangeThemeMode
+    if (firebaseAuth == null) {
+        if (!offlineSessionActive) {
+            AuthScreen(
+                firebaseConfigured = false,
+                onAuthSuccess = {},
+                onContinueOffline = {
+                    offlineSessionActive = true
+                    runCatching {
+                        prefs?.edit()?.putBoolean(KEY_OFFLINE_SESSION_ACTIVE, true)?.apply()
+                    }
+                }
             )
-        }
-    }
-}
-
-@Composable
-private fun AuthenticatedHalloDeutschApp(
-    firebaseAuth: FirebaseAuth,
-    currentUserId: String,
-    initialDisplayName: String,
-    userEmail: String?,
-    themeMode: AppThemeMode,
-    onChangeThemeMode: (AppThemeMode) -> Unit
-) {
-    val context = LocalContext.current
-    val databaseId = remember(context) {
-        runCatching { context.getString(R.string.firestore_database_id) }.getOrDefault("")
-    }
-    val firestore = remember(context, databaseId) {
-        if (databaseId.isBlank()) null else FirebaseRuntime.firestoreOrNull(context, databaseId)
-    }
-    if (firestore == null) {
-        val ext = MaterialTheme.extendedColors
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Bağlantı Hatası",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = ext.crimsonText
-                )
-                Text(
-                    text = stringResource(R.string.auth_firebase_not_configured),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            val localStore = remember(context) { LocalHalloDeutschStore(context) }
+            val offlineSubtitle = stringResource(R.string.profile_offline_subtitle)
+            key(LocalHalloDeutschStore.LOCAL_USER_ID) {
+                HalloDeutschAppSession(
+                    store = localStore,
+                    currentUserId = LocalHalloDeutschStore.LOCAL_USER_ID,
+                    initialDisplayName = "Öğrenci",
+                    userEmail = offlineSubtitle,
+                    themeMode = themeMode,
+                    onChangeThemeMode = onChangeThemeMode,
+                    onSignOutAction = {
+                        offlineSessionActive = false
+                        runCatching {
+                            prefs?.edit()?.putBoolean(KEY_OFFLINE_SESSION_ACTIVE, false)?.apply()
+                        }
+                    }
                 )
             }
         }
         return
     }
 
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(
+            firebaseConfigured = true,
+            onAuthSuccess = { currentUser = FirebaseRuntime.authOrNull(context)?.currentUser }
+        )
+    } else {
+        val uid = user.uid
+        val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Öğrenci"
+        val databaseId = remember(context) {
+            runCatching { context.getString(R.string.firestore_database_id) }.getOrDefault("")
+        }
+        val firestore = remember(context, databaseId) {
+            if (databaseId.isBlank()) null else FirebaseRuntime.firestoreOrNull(context, databaseId)
+        }
+        if (firestore == null) {
+            val ext = MaterialTheme.extendedColors
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Bağlantı Hatası",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = ext.crimsonText
+                    )
+                    Text(
+                        text = stringResource(R.string.auth_firebase_not_configured),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            return
+        }
+
+        val scope = rememberCoroutineScope()
+        val credentialManager = remember(context) {
+            runCatching { CredentialManager.create(context) }.getOrNull()
+        }
+        val cloudStore = remember(firestore, firebaseAuth) {
+            HalloDeutschRepository(firestore, firebaseAuth)
+        }
+        key(uid) {
+            HalloDeutschAppSession(
+                store = cloudStore,
+                currentUserId = uid,
+                initialDisplayName = displayName,
+                userEmail = user.email,
+                themeMode = themeMode,
+                onChangeThemeMode = onChangeThemeMode,
+                onSignOutAction = {
+                    signOutWithCleanup(
+                        context = context,
+                        credentialManager = credentialManager,
+                        scope = scope
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HalloDeutschAppSession(
+    store: HalloDeutschStore,
+    currentUserId: String,
+    initialDisplayName: String,
+    userEmail: String?,
+    themeMode: AppThemeMode,
+    onChangeThemeMode: (AppThemeMode) -> Unit,
+    onSignOutAction: () -> Unit
+) {
     val viewModel: HalloDeutschViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -230,7 +310,7 @@ private fun AuthenticatedHalloDeutschApp(
                     "APPLICATION_KEY missing from CreationExtras"
                 }
                 HalloDeutschViewModel(
-                    repository = HalloDeutschRepository(firestore, firebaseAuth),
+                    repository = store,
                     currentUserId = currentUserId,
                     initialDisplayName = initialDisplayName
                 )
@@ -239,10 +319,6 @@ private fun AuthenticatedHalloDeutschApp(
     )
 
     val tts = rememberGermanTts()
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) {
-        runCatching { CredentialManager.create(context) }.getOrNull()
-    }
 
     val progressState by viewModel.userProgressState.collectAsStateWithLifecycle()
     val customWordsState by viewModel.customWordsState.collectAsStateWithLifecycle()
@@ -449,13 +525,7 @@ private fun AuthenticatedHalloDeutschApp(
                                         viewModel.updateProfileSettings(name, goal)
                                     },
                                     onRefillHearts = { viewModel.refillHearts() },
-                                    onSignOut = {
-                                        signOutWithCleanup(
-                                            context = context,
-                                            credentialManager = credentialManager,
-                                            scope = scope
-                                        )
-                                    }
+                                    onSignOut = onSignOutAction
                                 )
                             }
                         }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -210,20 +211,18 @@ fun signOutWithCleanup(
 @Composable
 fun AuthScreen(
     firebaseConfigured: Boolean = true,
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onContinueOffline: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) {
         runCatching { CredentialManager.create(context) }.getOrNull()
     }
-    val missingConfigMessage = stringResource(R.string.auth_firebase_not_configured)
 
     var isAutoChecking by remember(firebaseConfigured) { mutableStateOf(firebaseConfigured) }
     var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember(firebaseConfigured) {
-        mutableStateOf(if (firebaseConfigured) null else missingConfigMessage)
-    }
+    var errorMessage by remember(firebaseConfigured) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(firebaseConfigured) {
         if (!firebaseConfigured) {
@@ -246,25 +245,34 @@ fun AuthScreen(
 
     val canvasColor = MaterialTheme.colorScheme.surface
     val ext = MaterialTheme.extendedColors
+    val scrollState = rememberScrollState()
 
-    Box(
+    // Clip scroll viewport below the status bar so upward scrolling never collides
+    // with the system clock, notification icons, or camera cutout.
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(canvasColor)
-            .navigationBarsPadding(),
+            .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val compactScreen = maxHeight < 680.dp
+        val heroHeight = (maxHeight * 0.34f).coerceIn(196.dp, 268.dp)
+        val mascotSize = if (compactScreen) 88.dp else 108.dp
+        val imageHeight = heroHeight - (mascotSize / 2)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState)
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Full-bleed architectural hero visual bleeding to y = 0 behind borderless header
+            // Crisp architectural hero framed safely inside the viewport
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(352.dp)
+                    .height(heroHeight)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_berlin_1795849055609),
@@ -272,15 +280,15 @@ fun AuthScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .height(imageHeight)
                         .align(Alignment.TopCenter)
                 )
 
-                // Clean top gradient for legible borderless brand wordmark
+                // Top contrast scrim for brand wordmark
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(116.dp)
+                        .height(84.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
@@ -289,11 +297,10 @@ fun AuthScreen(
                         )
                 )
 
-                // Borderless wordmark over the bleeding hero edge
+                // Borderless wordmark over the hero
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically,
@@ -315,11 +322,11 @@ fun AuthScreen(
                     )
                 }
 
-                // Smooth lower clearing transitioning into pure gallery/night canvas
+                // Smooth lower clearing transitioning into canvas
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(142.dp)
+                        .height(104.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
@@ -332,10 +339,10 @@ fun AuthScreen(
                 Surface(
                     shape = CircleShape,
                     color = ext.mascotSurface,
-                    border = BorderStroke(5.dp, canvasColor),
+                    border = BorderStroke(4.dp, canvasColor),
                     shadowElevation = 6.dp,
                     modifier = Modifier
-                        .size(128.dp)
+                        .size(mascotSize)
                         .align(Alignment.BottomCenter)
                 ) {
                     Image(
@@ -347,22 +354,26 @@ fun AuthScreen(
                 }
             }
 
-            // Monumental headline + concise supporting copy + single primary action
+            // Headline + concise supporting copy + single primary action
             Column(
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = stringResource(R.string.auth_welcome_title),
-                    style = MaterialTheme.typography.displayLarge,
+                    style = if (compactScreen) {
+                        MaterialTheme.typography.headlineLarge
+                    } else {
+                        MaterialTheme.typography.displayLarge
+                    },
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = stringResource(R.string.auth_welcome_subtitle),
@@ -371,7 +382,7 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(36.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 if (errorMessage != null) {
                     Surface(
@@ -393,51 +404,72 @@ fun AuthScreen(
                     }
                 }
 
-                DuolingoButton(
-                    text = if (isLoading || isAutoChecking) {
-                        stringResource(R.string.auth_signing_in)
-                    } else {
-                        stringResource(R.string.auth_google_sign_in)
-                    },
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                            }
-                        )
-                    },
-                    enabled = firebaseConfigured && !isLoading && !isAutoChecking,
-                    containerColor = FeatherGreen,
-                    shadowColor = FeatherGreenDark,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("google_sign_in_button"),
-                    leadingContent = if (isLoading || isAutoChecking) {
-                        {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Color.White,
-                                strokeWidth = 2.5.dp
+                if (firebaseConfigured) {
+                    DuolingoButton(
+                        text = if (isLoading || isAutoChecking) {
+                            stringResource(R.string.auth_signing_in)
+                        } else {
+                            stringResource(R.string.auth_google_sign_in)
+                        },
+                        onClick = {
+                            errorMessage = null
+                            isLoading = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    isLoading = false
+                                    errorMessage = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = {
+                                    isLoading = false
+                                }
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                    } else null
-                )
+                        },
+                        enabled = !isLoading && !isAutoChecking,
+                        containerColor = FeatherGreen,
+                        shadowColor = FeatherGreenDark,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("google_sign_in_button"),
+                        leadingContent = if (isLoading || isAutoChecking) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.5.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                            }
+                        } else null
+                    )
+                } else {
+                    DuolingoButton(
+                        text = stringResource(R.string.auth_continue_offline),
+                        onClick = onContinueOffline,
+                        containerColor = FeatherGreen,
+                        shadowColor = FeatherGreenDark,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_start_button")
+                    )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = stringResource(R.string.auth_offline_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }

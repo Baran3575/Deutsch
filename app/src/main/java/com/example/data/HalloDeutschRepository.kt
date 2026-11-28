@@ -24,7 +24,7 @@ import java.util.Locale
 class HalloDeutschRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : HalloDeutschStore {
 
     private fun requireUserId(expectedUserId: String): String {
         val uid = auth.currentUser?.uid
@@ -33,7 +33,7 @@ class HalloDeutschRepository(
         return uid
     }
 
-    fun observeUserProgress(userId: String): Flow<UserProgress?> = flow {
+    override fun observeUserProgress(userId: String): Flow<UserProgress?> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid"
         emitAll(
@@ -63,7 +63,7 @@ class HalloDeutschRepository(
         )
     }
 
-    suspend fun ensureUserProgressExists(userId: String, rawDisplayName: String): Result<Unit> {
+    override suspend fun ensureUserProgressExists(userId: String, rawDisplayName: String): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -97,7 +97,7 @@ class HalloDeutschRepository(
         }
     }
 
-    suspend fun recordLessonCompletion(
+    override suspend fun recordLessonCompletion(
         userId: String,
         current: UserProgress,
         lessonId: String,
@@ -147,7 +147,7 @@ class HalloDeutschRepository(
         }
     }
 
-    suspend fun toggleFavoriteWord(
+    override suspend fun toggleFavoriteWord(
         userId: String,
         currentFavorites: List<String>,
         wordId: String
@@ -175,7 +175,7 @@ class HalloDeutschRepository(
         }
     }
 
-    suspend fun updateProfileSettings(
+    override suspend fun updateProfileSettings(
         userId: String,
         displayName: String,
         dailyGoalXp: Long
@@ -202,7 +202,7 @@ class HalloDeutschRepository(
         }
     }
 
-    suspend fun refillHearts(userId: String): Result<Unit> {
+    override suspend fun refillHearts(userId: String): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -221,7 +221,7 @@ class HalloDeutschRepository(
         }
     }
 
-    fun observeCustomWords(userId: String): Flow<List<CustomWord>> = flow {
+    override fun observeCustomWords(userId: String): Flow<List<CustomWord>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/custom_words"
         emitAll(
@@ -247,7 +247,7 @@ class HalloDeutschRepository(
         )
     }
 
-    suspend fun addCustomWord(
+    override suspend fun addCustomWord(
         userId: String,
         german: String,
         article: String,
@@ -294,7 +294,7 @@ class HalloDeutschRepository(
         }
     }
 
-    suspend fun toggleCustomWordMastered(
+    override suspend fun toggleCustomWordMastered(
         userId: String,
         wordId: String,
         mastered: Boolean
@@ -320,7 +320,7 @@ class HalloDeutschRepository(
         }
     }
 
-    suspend fun deleteCustomWord(userId: String, wordId: String): Result<Unit> {
+    override suspend fun deleteCustomWord(userId: String, wordId: String): Result<Unit> {
         val path = "users/$userId/custom_words/$wordId"
         return try {
             val uid = requireUserId(userId)

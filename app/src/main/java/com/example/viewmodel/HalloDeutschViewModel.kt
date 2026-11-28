@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CurriculumRepository
 import com.example.data.CustomWord
 import com.example.data.Exercise
-import com.example.data.HalloDeutschRepository
+import com.example.data.HalloDeutschStore
 import com.example.data.Lesson
 import com.example.data.UiState
 import com.example.data.UserProgress
@@ -57,7 +57,7 @@ data class LessonSessionState(
 }
 
 class HalloDeutschViewModel(
-    private val repository: HalloDeutschRepository,
+    private val repository: HalloDeutschStore,
     private val currentUserId: String,
     private val initialDisplayName: String
 ) : ViewModel() {
