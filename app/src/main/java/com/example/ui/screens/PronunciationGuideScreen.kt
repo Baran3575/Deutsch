@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +12,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,33 +31,46 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CurriculumRepository
 import com.example.data.GermanTtsManager
 import com.example.data.PronunciationRule
-import com.example.ui.theme.ArticleDasColor
-import com.example.ui.theme.ArticleDerColor
-import com.example.ui.theme.ArticleDieColor
-import com.example.ui.theme.FeatherGreenDark
 import com.example.ui.theme.SkyBlue
-import com.example.ui.theme.SkyBlueDark
+import com.example.ui.theme.extendedColors
+import kotlinx.coroutines.delay
 
 /**
- * Direct-to-content typographic Pronunciation Reference Sheet (zero marketing hero banner,
- * zero nested card cages, pure Swiss editorial hierarchy with 1dp hairlines).
+ * Direct-to-content typographic Pronunciation Reference Sheet with theme-safe contrast,
+ * 1dp Swiss editorial hairlines, and crisp audio-tap feedback.
  */
 @Composable
 fun PronunciationGuideScreen(
     tts: GermanTtsManager,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.extendedColors
+    var activeAudioKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeAudioKey) {
+        if (activeAudioKey != null) {
+            delay(850L)
+            activeAudioKey = null
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -109,8 +124,12 @@ fun PronunciationGuideScreen(
                             article = "der",
                             desc = "Eril · dea",
                             sample = "der Vater",
-                            color = ArticleDerColor,
-                            onClick = { tts.speak("der Vater") },
+                            color = ext.articleDer,
+                            isActive = activeAudioKey == "art_der",
+                            onClick = {
+                                activeAudioKey = "art_der"
+                                tts.speak("der Vater")
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         VerticalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
@@ -118,8 +137,12 @@ fun PronunciationGuideScreen(
                             article = "die",
                             desc = "Dişil · di",
                             sample = "die Mutter",
-                            color = ArticleDieColor,
-                            onClick = { tts.speak("die Mutter") },
+                            color = ext.articleDie,
+                            isActive = activeAudioKey == "art_die",
+                            onClick = {
+                                activeAudioKey = "art_die"
+                                tts.speak("die Mutter")
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         VerticalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
@@ -127,8 +150,12 @@ fun PronunciationGuideScreen(
                             article = "das",
                             desc = "Nötr · das",
                             sample = "das Buch",
-                            color = ArticleDasColor,
-                            onClick = { tts.speak("das Buch") },
+                            color = ext.articleDas,
+                            isActive = activeAudioKey == "art_das",
+                            onClick = {
+                                activeAudioKey = "art_das"
+                                tts.speak("das Buch")
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -145,14 +172,17 @@ fun PronunciationGuideScreen(
                 )
             }
 
-            // 9 Editorial Phonetic Rule Sections separated by 1dp hairlines (zero card-in-card cages)
             items(
                 items = CurriculumRepository.pronunciationRules,
                 key = { it.id }
             ) { rule ->
                 PronunciationRuleSection(
                     rule = rule,
-                    onSpeakExample = { germanText -> tts.speak(germanText, slow = true) }
+                    activeAudioKey = activeAudioKey,
+                    onSpeakExample = { key, germanText ->
+                        activeAudioKey = key
+                        tts.speak(germanText, slow = true)
+                    }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             }
@@ -166,12 +196,19 @@ private fun ArticleColumnItem(
     desc: String,
     sample: String,
     color: Color,
+    isActive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bg by animateColorAsState(
+        targetValue = if (isActive) MaterialTheme.extendedColors.cobaltContainer else Color.Transparent,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "articleBg"
+    )
     Column(
         modifier = modifier
-            .clickable(onClick = onClick)
+            .background(bg)
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -208,8 +245,10 @@ private fun ArticleColumnItem(
 @Composable
 private fun PronunciationRuleSection(
     rule: PronunciationRule,
-    onSpeakExample: (String) -> Unit
+    activeAudioKey: String?,
+    onSpeakExample: (String, String) -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -220,19 +259,18 @@ private fun PronunciationRuleSection(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Bold typographic specimen on the left (pure typography, no decorative box)
             Column(
-                modifier = Modifier.width(84.dp)
+                modifier = Modifier.width(88.dp)
             ) {
                 Text(
                     text = rule.pattern,
                     style = MaterialTheme.typography.headlineLarge,
-                    color = FeatherGreenDark
+                    color = ext.emeraldText
                 )
                 Text(
                     text = rule.turkishSound,
                     style = MaterialTheme.typography.titleSmall,
-                    color = SkyBlueDark
+                    color = ext.cobaltText
                 )
             }
 
@@ -253,7 +291,6 @@ private fun PronunciationRuleSection(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Clean borderless interactive audio rows with subtle surface tint
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -261,6 +298,13 @@ private fun PronunciationRuleSection(
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
         ) {
             rule.examples.forEachIndexed { idx, ex ->
+                val itemKey = "${rule.id}_$idx"
+                val isPlaying = activeAudioKey == itemKey
+                val rowBg by animateColorAsState(
+                    targetValue = if (isPlaying) ext.cobaltContainer else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    label = "exampleRowBg"
+                )
                 if (idx > 0) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
@@ -272,7 +316,8 @@ private fun PronunciationRuleSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clickable { onSpeakExample(ex.german) }
+                        .background(rowBg)
+                        .clickable(role = Role.Button) { onSpeakExample(itemKey, ex.german) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -292,7 +337,7 @@ private fun PronunciationRuleSection(
                         text = ex.turkishPronunciation,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = SkyBlueDark
+                        color = ext.cobaltText
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Search
@@ -52,8 +57,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,6 +82,7 @@ import com.example.ui.theme.FeatherGreen
 import com.example.ui.theme.FeatherGreenDark
 import com.example.ui.theme.SkyBlue
 import com.example.ui.theme.SkyBlueDark
+import com.example.ui.theme.extendedColors
 
 private enum class VocabFilter(val label: String) {
     ALL("Tümü"),
@@ -93,6 +102,21 @@ private enum class VocabViewMode(val label: String) {
     LIST("Liste"),
     FLASHCARDS("Kartlar")
 }
+
+private data class FlashcardItem(
+    val id: String,
+    val german: String,
+    val article: String,
+    val fullGerman: String,
+    val turkish: String,
+    val turkishPronunciation: String,
+    val exampleGerman: String,
+    val examplePronunciation: String,
+    val exampleTurkish: String,
+    val pronunciationTip: String,
+    val unitNumber: Int,
+    val canFavorite: Boolean
+)
 
 @Composable
 fun VocabularyScreen(
@@ -148,6 +172,44 @@ fun VocabularyScreen(
         }
     }
 
+    val flashcardItems = remember(filteredCurriculumWords, filteredCustomWords) {
+        val customCards = filteredCustomWords.map { cw ->
+            FlashcardItem(
+                id = "custom_${cw.id}",
+                german = cw.german,
+                article = cw.article,
+                fullGerman = if (cw.article.isNotBlank()) "${cw.article} ${cw.german}" else cw.german,
+                turkish = cw.turkish,
+                turkishPronunciation = cw.turkishPronunciation,
+                exampleGerman = cw.exampleGerman,
+                examplePronunciation = "",
+                exampleTurkish = "",
+                pronunciationTip = "Kendi eklediğin kelime kartı.",
+                unitNumber = cw.unitNumber.toInt(),
+                canFavorite = false
+            )
+        }
+        val curriculumCards = filteredCurriculumWords.map { w ->
+            FlashcardItem(
+                id = w.id,
+                german = w.german,
+                article = w.article,
+                fullGerman = w.fullGerman,
+                turkish = w.turkish,
+                turkishPronunciation = w.turkishPronunciation,
+                exampleGerman = w.exampleGerman,
+                examplePronunciation = w.examplePronunciation,
+                exampleTurkish = w.exampleTurkish,
+                pronunciationTip = w.pronunciationTip,
+                unitNumber = w.unitNumber,
+                canFavorite = true
+            )
+        }
+        customCards + curriculumCards
+    }
+
+    val ext = MaterialTheme.extendedColors
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -171,6 +233,16 @@ fun VocabularyScreen(
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Almanca, Türkçe veya okunuş ara…") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Aramayı temizle"
+                                )
+                            }
+                        }
+                    } else null,
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
@@ -200,14 +272,14 @@ fun VocabularyScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .heightIn(min = 44.dp)
-                                .clickable { selectedFilter = filter }
+                                .clickable(role = Role.Tab) { selectedFilter = filter }
                                 .padding(top = 4.dp)
                         ) {
                             Text(
                                 text = filter.label,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) FeatherGreenDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selected) ext.emeraldText else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
                             Box(
@@ -222,9 +294,9 @@ fun VocabularyScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             }
 
-            if (viewMode == VocabViewMode.FLASHCARDS && filteredCurriculumWords.isNotEmpty()) {
+            if (viewMode == VocabViewMode.FLASHCARDS && flashcardItems.isNotEmpty()) {
                 FlashcardDeckView(
-                    words = filteredCurriculumWords,
+                    items = flashcardItems,
                     favoriteSet = favoriteSet,
                     tts = tts,
                     onToggleFavorite = onToggleFavorite
@@ -239,7 +311,7 @@ fun VocabularyScreen(
                             Text(
                                 text = "Kendi eklediğin kelimeler (${filteredCustomWords.size})",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = FeatherGreenDark,
+                                color = ext.emeraldText,
                                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)
                             )
                         }
@@ -310,6 +382,7 @@ fun VocabularyScreen(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
                 .padding(20.dp)
                 .testTag("add_custom_word_fab")
         ) {
@@ -334,17 +407,26 @@ fun VocabularyScreen(
 
 @Composable
 private fun FlashcardDeckView(
-    words: List<VocabWord>,
+    items: List<FlashcardItem>,
     favoriteSet: Set<String>,
     tts: GermanTtsManager,
     onToggleFavorite: (String) -> Unit
 ) {
-    var index by remember(words) { mutableIntStateOf(0) }
-    val safeIndex = index.coerceIn(0, (words.size - 1).coerceAtLeast(0))
-    val word = words[safeIndex]
-    var flipped by remember(word.id) { mutableStateOf(false) }
+    var index by remember(items) { mutableIntStateOf(0) }
+    val safeIndex = index.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    val item = items[safeIndex]
+    var flipped by remember(item.id) { mutableStateOf(false) }
 
-    val topRuleColor = if (flipped) FeatherGreen else (articleColor(word.article) ?: SkyBlue)
+    val flipRotation by animateFloatAsState(
+        targetValue = if (flipped) 180f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "flashcardFlipY"
+    )
+    val showBack = flipRotation > 90f
+    val cameraDist = with(LocalDensity.current) { 14.dp.toPx() * density }
+
+    val ext = MaterialTheme.extendedColors
+    val topRuleColor = if (showBack) FeatherGreen else (articleColor(item.article) ?: SkyBlue)
     val cardShape = RoundedCornerShape(14.dp)
 
     Column(
@@ -361,35 +443,41 @@ private fun FlashcardDeckView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Kart ${safeIndex + 1} / ${words.size}",
+                text = "Kart ${safeIndex + 1} / ${items.size}",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Ünite ${word.unitNumber}",
+                text = "Ünite ${item.unitNumber}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        // Single clean architectural flashcard (no corner badges, no nested inner box)
+        // 3D rotatable architectural flashcard
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    rotationY = flipRotation
+                    cameraDistance = cameraDist
+                }
                 .clip(cardShape)
                 .background(MaterialTheme.colorScheme.outline)
                 .padding(bottom = 3.dp)
                 .testTag("flashcard_flip_surface")
-                .clickable { flipped = !flipped }
+                .clickable(role = Role.Button) { flipped = !flipped }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        if (showBack) rotationY = 180f
+                    }
                     .clip(cardShape)
                     .background(MaterialTheme.colorScheme.surface)
                     .border(1.dp, MaterialTheme.colorScheme.outline, cardShape)
             ) {
-                // Crisp 4dp semantic top rule
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -405,16 +493,20 @@ private fun FlashcardDeckView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (flipped) "Türkçe anlam ve örnek" else "Almanca",
+                        text = if (showBack) "Türkçe anlam ve örnek" else "Almanca",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    IconButton(onClick = { onToggleFavorite(word.id) }) {
-                        Icon(
-                            imageVector = if (word.id in favoriteSet) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = stringResource(R.string.cd_favorite),
-                            tint = if (word.id in favoriteSet) BeeGold else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (item.canFavorite) {
+                        IconButton(onClick = { onToggleFavorite(item.id) }) {
+                            Icon(
+                                imageVector = if (item.id in favoriteSet) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = stringResource(R.string.cd_favorite),
+                                tint = if (item.id in favoriteSet) BeeGold else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(48.dp))
                     }
                 }
 
@@ -424,51 +516,57 @@ private fun FlashcardDeckView(
                         .padding(horizontal = 24.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (!flipped) {
+                    if (!showBack) {
                         GermanWordHeading(
-                            article = word.article,
-                            german = word.german,
+                            article = item.article,
+                            german = item.german,
                             style = MaterialTheme.typography.headlineLarge
                         )
                         Spacer(modifier = Modifier.height(22.dp))
                         PronunciationStrip(
-                            turkishPronunciation = word.turkishPronunciation,
-                            onSpeakNormal = { tts.speak(word.fullGerman, slow = false) },
-                            onSpeakSlow = { tts.speak(word.fullGerman, slow = true) }
+                            turkishPronunciation = item.turkishPronunciation,
+                            onSpeakNormal = { tts.speak(item.fullGerman, slow = false) },
+                            onSpeakSlow = { tts.speak(item.fullGerman, slow = true) }
                         )
                     } else {
                         Text(
-                            text = word.turkish,
+                            text = item.turkish,
                             style = MaterialTheme.typography.headlineLarge,
-                            color = FeatherGreenDark,
+                            color = ext.emeraldText,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = word.exampleGerman,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = word.examplePronunciation,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SkyBlueDark,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = word.exampleTurkish,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                        if (item.exampleGerman.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = item.exampleGerman,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        if (item.examplePronunciation.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = item.examplePronunciation,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ext.cobaltText,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        if (item.exampleTurkish.isNotBlank()) {
+                            Text(
+                                text = item.exampleTurkish,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         Spacer(modifier = Modifier.height(16.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = word.pronunciationTip,
+                            text = item.pronunciationTip,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -488,7 +586,7 @@ private fun FlashcardDeckView(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (flipped) "Ön yüzü gör" else "Anlamı görmek için dokun",
+                            text = if (showBack) "Ön yüzü gör" else "Anlamı görmek için dokun",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -512,7 +610,7 @@ private fun FlashcardDeckView(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (safeIndex > 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -520,16 +618,16 @@ private fun FlashcardDeckView(
             )
             DuolingoButton(
                 text = "Sonraki",
-                enabled = safeIndex < words.lastIndex,
+                enabled = safeIndex < items.lastIndex,
                 containerColor = FeatherGreen,
                 shadowColor = FeatherGreenDark,
-                onClick = { index = (safeIndex + 1).coerceAtMost(words.lastIndex) },
+                onClick = { index = (safeIndex + 1).coerceAtMost(items.lastIndex) },
                 modifier = Modifier.weight(1f),
                 leadingContent = {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (safeIndex < items.lastIndex) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -638,6 +736,7 @@ private fun CustomWordRow(
     onToggleMastered: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     val fullGerman = if (word.article.isNotBlank()) "${word.article} ${word.german}" else word.german
     val stripeColor = articleColor(word.article) ?: FeatherGreen
     Row(
@@ -679,7 +778,7 @@ private fun CustomWordRow(
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = stringResource(R.string.cd_delete_word),
-                            tint = CardinalRed
+                            tint = ext.crimsonText
                         )
                     }
                 }
@@ -717,6 +816,7 @@ private fun AddCustomWordDialog(
     onDismiss: () -> Unit,
     onSave: (german: String, article: String, turkish: String, pron: String, example: String, unit: Int) -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     var german by remember { mutableStateOf("") }
     var article by remember { mutableStateOf("") }
     var turkish by remember { mutableStateOf("") }
@@ -798,7 +898,7 @@ private fun AddCustomWordDialog(
                 onClick = { onSave(german, article, turkish, pron, example, unit) },
                 modifier = Modifier.testTag("save_custom_word_button")
             ) {
-                Text("Kaydet", color = if (canSave) FeatherGreenDark else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Kaydet", color = if (canSave) ext.emeraldText else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         dismissButton = {
