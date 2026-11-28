@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStringList(items, maxLen) {
+      return items is list &&
+             items.size() <= maxLen &&
+             (items.size() == 0 || items[0] is string);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProgress(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.dailyXp is int && data.dailyXp >= 0 && data.dailyXp <= 100000 &&
+             data.dailyGoalXp is int && data.dailyGoalXp >= 10 && data.dailyGoalXp <= 500 &&
+             data.hearts is int && data.hearts >= 0 && data.hearts <= 5 &&
+             data.lastPracticeDate is string && data.lastPracticeDate.size() <= 20 &&
+             isValidStringList(data.completedLessons, 100) &&
+             isValidStringList(data.masteredWordIds, 500) &&
+             isValidStringList(data.favoriteWordIds, 500) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomWord(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.german is string && data.german.size() >= 1 && data.german.size() <= 80 &&
+             data.article is string && data.article.size() <= 10 && data.article in ['', 'der', 'die', 'das'] &&
+             data.turkish is string && data.turkish.size() >= 1 && data.turkish.size() <= 80 &&
+             data.turkishPronunciation is string && data.turkishPronunciation.size() >= 1 && data.turkishPronunciation.size() <= 100 &&
+             data.exampleGerman is string && data.exampleGerman.size() <= 160 &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 8 &&
+             data.mastered is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'totalXp', 'streakDays', 'dailyXp',
+                         'dailyGoalXp', 'hearts', 'lastPracticeDate', 'completedLessons',
+                         'masteredWordIds', 'favoriteWordIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'totalXp', 'streakDays', 'dailyXp',
+                         'dailyGoalXp', 'hearts', 'lastPracticeDate', 'completedLessons',
+                         'masteredWordIds', 'favoriteWordIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProgress(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProgress(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Complete Lesson / Practice Progress
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalXp', 'streakDays', 'dailyXp', 'hearts',
+                           'lastPracticeDate', 'completedLessons', 'masteredWordIds', 'updatedAt'
+                         ]) ||
+                         // Action: Toggle Favorite Word
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'favoriteWordIds', 'updatedAt'
+                         ]) ||
+                         // Action: Update Daily Goal / Display Name
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'dailyGoalXp', 'displayName', 'updatedAt'
+                         ]) ||
+                         // Action: Refill Hearts
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'hearts', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/custom_words/{wordId} ---
+      match /custom_words/{wordId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(wordId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(wordId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'german', 'article', 'turkish', 'turkishPronunciation',
+                           'exampleGerman', 'unitNumber', 'mastered', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'german', 'article', 'turkish', 'turkishPronunciation',
+                           'exampleGerman', 'unitNumber', 'mastered', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCustomWord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(wordId) &&
+                         isValidCustomWord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Edit Custom Word Fields
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'german', 'article', 'turkish', 'turkishPronunciation',
+                             'exampleGerman', 'unitNumber', 'updatedAt'
+                           ]) ||
+                           // Action: Toggle Mastered Status
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'mastered', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(wordId);
+      }
+    }
+  }
+}

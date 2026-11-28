@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Stores a learner's HalloDeutsch A1.1 gamification progress, XP, streak, hearts, completed lessons, and bookmarked vocabulary.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the learner (1-60 chars)."
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Cumulative XP earned from lessons and reviews."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current consecutive days of German practice."
+        },
+        "dailyXp": {
+          "type": "integer",
+          "description": "XP earned on lastPracticeDate."
+        },
+        "dailyGoalXp": {
+          "type": "integer",
+          "description": "Learner's daily XP target (10-500)."
+        },
+        "hearts": {
+          "type": "integer",
+          "description": "Current lesson hearts (0-5)."
+        },
+        "lastPracticeDate": {
+          "type": "string",
+          "description": "ISO local date string (YYYY-MM-DD) of last completed practice."
+        },
+        "completedLessons": {
+          "type": "array",
+          "description": "List of completed curriculum lesson IDs (max 100)."
+        },
+        "masteredWordIds": {
+          "type": "array",
+          "description": "List of mastered curriculum word IDs (max 500)."
+        },
+        "favoriteWordIds": {
+          "type": "array",
+          "description": "List of starred curriculum word IDs (max 500)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "totalXp",
+        "streakDays",
+        "dailyXp",
+        "dailyGoalXp",
+        "hearts",
+        "lastPracticeDate",
+        "completedLessons",
+        "masteredWordIds",
+        "favoriteWordIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomWord": {
+      "title": "CustomWord",
+      "description": "A user-created German-Turkish vocabulary flashcard with Turkish phonetic pronunciation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "german": {
+          "type": "string",
+          "description": "German word or phrase (1-80 chars)."
+        },
+        "article": {
+          "type": "string",
+          "enum": ["", "der", "die", "das"],
+          "description": "Optional German noun article."
+        },
+        "turkish": {
+          "type": "string",
+          "description": "Turkish meaning (1-80 chars)."
+        },
+        "turkishPronunciation": {
+          "type": "string",
+          "description": "Turkish phonetic pronunciation guide (1-100 chars)."
+        },
+        "exampleGerman": {
+          "type": "string",
+          "description": "Optional German example sentence (0-160 chars)."
+        },
+        "unitNumber": {
+          "type": "integer",
+          "description": "9th Grade A1.1 unit number (1-8)."
+        },
+        "mastered": {
+          "type": "boolean",
+          "description": "Whether the learner has marked this custom card as mastered."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "german",
+        "article",
+        "turkish",
+        "turkishPronunciation",
+        "exampleGerman",
+        "unitNumber",
+        "mastered",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Per-user gamification profile, XP, streak, hearts, completed lessons, and favorite words."
+    },
+    "/users/{userId}/custom_words/{wordId}": {
+      "schema": { "$ref": "#/entities/CustomWord" },
+      "description": "User-authored German vocabulary flashcards with Turkish pronunciation."
+    }
+  }
+}

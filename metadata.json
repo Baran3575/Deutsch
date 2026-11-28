@@ -1,0 +1,6 @@
+{
+  "name": "HalloDeutsch",
+  "description": "9. Sınıf Almanca A1.1 müfredatına uygun, Türkçe telaffuz destekli, oyunlaştırılmış interaktif Almanca kelime ve alıştırma uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

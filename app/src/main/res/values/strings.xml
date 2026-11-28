@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">HalloDeutsch</string>
+    <string name="app_tagline">9. sınıf Almanca A1.1, Türkçe telaffuzlu</string>
+    <string name="auth_welcome_title">Almanca öğren, Türkçe telaffuzla konuş.</string>
+    <string name="auth_welcome_subtitle">9. sınıf A1.1 müfredatı, sesli okunuş rehberi ve kısa günlük alıştırmalarla kelime hazineni geliştir.</string>
+    <string name="auth_google_sign_in">Google ile giriş yap</string>
+    <string name="auth_signing_in">Giriş yapılıyor…</string>
+    <string name="nav_learn">Öğren</string>
+    <string name="nav_vocab">Sözlük</string>
+    <string name="nav_pronunciation">Telaffuz</string>
+    <string name="nav_profile">Profil</string>
+    <string name="cd_mascot_owl">HalloDeutsch baykuş maskotu</string>
+    <string name="cd_mascot_celebrate">Ders tamamlandı kutlama maskotu</string>
+    <string name="cd_hero_berlin">Almanya kültür ve dil öğrenme görseli</string>
+    <string name="cd_speak_normal">Almanca telaffuzu dinle</string>
+    <string name="cd_speak_slow">Yavaş Almanca telaffuzu dinle</string>
+    <string name="cd_close_lesson">Dersi kapat</string>
+    <string name="cd_guidebook">Ünite kılavuzunu aç</string>
+    <string name="cd_favorite">Favorilere ekle veya çıkar</string>
+    <string name="cd_add_word">Yeni kelime kartı ekle</string>
+    <string name="cd_delete_word">Kelimeyi sil</string>
+    <string name="btn_check">Kontrol et</string>
+    <string name="btn_continue">Devam et</string>
+    <string name="btn_start_lesson">Başla</string>
+    <string name="btn_practice_again">Tekrar et</string>
+    <string name="btn_sign_out">Çıkış yap</string>
+</resources>
