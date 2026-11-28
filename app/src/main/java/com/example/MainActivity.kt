@@ -1,10 +1,12 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -73,21 +75,49 @@ import com.example.ui.screens.LessonExerciseScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.PronunciationGuideScreen
 import com.example.ui.screens.VocabularyScreen
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.FeatherGreen
 import com.example.ui.theme.HalloDeutschTheme
+import com.example.ui.theme.extendedColors
 import com.example.viewmodel.HalloDeutschViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
+private const val PREFS_NAME = "hallodeutsch_prefs"
+private const val KEY_THEME_MODE = "theme_mode"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            HalloDeutschTheme {
-                AppContent()
+            val context = LocalContext.current
+            val prefs = remember(context) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            }
+            var themeMode by remember {
+                val saved = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
+                mutableStateOf(
+                    AppThemeMode.entries.firstOrNull { it.name == saved } ?: AppThemeMode.SYSTEM
+                )
+            }
+
+            val darkTheme = when (themeMode) {
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+
+            HalloDeutschTheme(darkTheme = darkTheme) {
+                AppContent(
+                    themeMode = themeMode,
+                    onChangeThemeMode = { nextMode ->
+                        themeMode = nextMode
+                        prefs.edit().putString(KEY_THEME_MODE, nextMode.name).apply()
+                    }
+                )
             }
         }
     }
@@ -106,7 +136,10 @@ private enum class AppTab(
 }
 
 @Composable
-fun AppContent() {
+fun AppContent(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    onChangeThemeMode: (AppThemeMode) -> Unit = {}
+) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -129,7 +162,9 @@ fun AppContent() {
             AuthenticatedHalloDeutschApp(
                 currentUserId = uid,
                 initialDisplayName = displayName,
-                userEmail = user.email
+                userEmail = user.email,
+                themeMode = themeMode,
+                onChangeThemeMode = onChangeThemeMode
             )
         }
     }
@@ -139,7 +174,9 @@ fun AppContent() {
 private fun AuthenticatedHalloDeutschApp(
     currentUserId: String,
     initialDisplayName: String,
-    userEmail: String?
+    userEmail: String?,
+    themeMode: AppThemeMode,
+    onChangeThemeMode: (AppThemeMode) -> Unit
 ) {
     val viewModel: HalloDeutschViewModel = viewModel(
         key = currentUserId,
@@ -210,6 +247,7 @@ private fun AuthenticatedHalloDeutschApp(
         )
     }
     val customWords = (customWordsState as? UiState.Success)?.data ?: emptyList()
+    val ext = MaterialTheme.extendedColors
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
@@ -254,11 +292,11 @@ private fun AuthenticatedHalloDeutschApp(
                                     },
                                     label = { Text(stringResource(tab.labelRes)) },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = FeatherGreen,
-                                        selectedTextColor = FeatherGreen,
+                                        selectedIconColor = ext.emeraldText,
+                                        selectedTextColor = ext.emeraldText,
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        indicatorColor = Color.Transparent
+                                        indicatorColor = ext.emeraldContainer
                                     ),
                                     modifier = Modifier.testTag(tab.tag)
                                 )
@@ -290,16 +328,17 @@ private fun AuthenticatedHalloDeutschApp(
                                 },
                                 label = { Text(stringResource(tab.labelRes)) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = FeatherGreen,
-                                    selectedTextColor = FeatherGreen,
+                                    selectedIconColor = ext.emeraldText,
+                                    selectedTextColor = ext.emeraldText,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    indicatorColor = Color.Transparent
+                                    indicatorColor = ext.emeraldContainer
                                 ),
                                 modifier = Modifier.testTag(tab.tag)
                             )
                         }
                     }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -323,7 +362,7 @@ private fun AuthenticatedHalloDeutschApp(
                                 Text(
                                     text = "Bağlantı Hatası",
                                     style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = ext.crimsonText
                                 )
                                 Text(
                                     text = state.message,
@@ -361,6 +400,8 @@ private fun AuthenticatedHalloDeutschApp(
                                     progress = state.data,
                                     userEmail = userEmail,
                                     customWordCount = customWords.size,
+                                    themeMode = themeMode,
+                                    onChangeThemeMode = onChangeThemeMode,
                                     onUpdateSettings = { name, goal ->
                                         viewModel.updateProfileSettings(name, goal)
                                     },

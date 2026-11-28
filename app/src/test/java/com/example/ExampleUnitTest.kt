@@ -1,16 +1,26 @@
 package com.example
 
-import org.junit.Assert.*
+import com.example.data.CurriculumRepository
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Example local unit test, which will execute on the development machine (host).
- *
- * See [testing documentation](http://d.android.com/tools/testing).
- */
 class ExampleUnitTest {
   @Test
-  fun addition_isCorrect() {
-    assertEquals(4, 2 + 2)
+  fun curriculum_units_and_exercises_are_valid() {
+    assertEquals(8, CurriculumRepository.units.size)
+    assertFalse(CurriculumRepository.allLessons.isEmpty())
+    assertFalse(CurriculumRepository.allWords.isEmpty())
+    assertEquals(9, CurriculumRepository.pronunciationRules.size)
+
+    CurriculumRepository.allLessons.forEach { lesson ->
+      lesson.wordIds.forEach { wordId ->
+        assertNotNull("Missing word $wordId in lesson ${lesson.id}", CurriculumRepository.wordsById[wordId])
+      }
+      val exercises = CurriculumRepository.generateExercisesForLesson(lesson)
+      assertTrue("Lesson ${lesson.id} generated no exercises", exercises.isNotEmpty())
+    }
   }
 }

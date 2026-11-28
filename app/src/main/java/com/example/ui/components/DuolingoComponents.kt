@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -12,14 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -48,27 +46,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.ArticleDasColor
-import com.example.ui.theme.ArticleDerColor
-import com.example.ui.theme.ArticleDieColor
 import com.example.ui.theme.BeeGold
-import com.example.ui.theme.BeeGoldDark
 import com.example.ui.theme.CardinalRed
 import com.example.ui.theme.FeatherGreen
 import com.example.ui.theme.FeatherGreenDark
 import com.example.ui.theme.FlameOrange
 import com.example.ui.theme.SkyBlue
-import com.example.ui.theme.SkyBlueDark
+import com.example.ui.theme.extendedColors
 
-fun articleColor(article: String): Color? = when (article.lowercase()) {
-    "der" -> ArticleDerColor
-    "die" -> ArticleDieColor
-    "das" -> ArticleDasColor
-    else -> null
+@Composable
+fun articleColor(article: String): Color? {
+    val ext = MaterialTheme.extendedColors
+    return when (article.lowercase()) {
+        "der" -> ext.articleDer
+        "die" -> ext.articleDie
+        "das" -> ext.articleDas
+        else -> null
+    }
 }
 
 /**
- * Tactile 3D Duolingo push-button with brisk 160ms ease-out press motion and sentence-case label.
+ * Tactile 3D Duolingo push-button with brisk 150ms ease-out press motion and sentence-case label.
  */
 @Composable
 fun DuolingoButton(
@@ -90,8 +88,8 @@ fun DuolingoButton(
         label = "btnPressOffset"
     )
 
-    val actualBg = if (enabled) containerColor else MaterialTheme.colorScheme.outline
-    val actualShadow = if (enabled) shadowColor else MaterialTheme.colorScheme.outlineVariant
+    val actualBg = if (enabled) containerColor else MaterialTheme.colorScheme.surfaceVariant
+    val actualShadow = if (enabled) shadowColor else MaterialTheme.colorScheme.outline
     val actualText = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
     val shape = RoundedCornerShape(12.dp)
 
@@ -132,7 +130,8 @@ fun DuolingoButton(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = actualText
+                    color = actualText,
+                    maxLines = 1
                 )
             }
         }
@@ -170,7 +169,7 @@ fun GermanWordHeading(
 
 /**
  * Borderless inline Turkish phonetic pronunciation & German TTS row (zero nested card cages,
- * zero ALL-CAPS eyebrow labels).
+ * zero ALL-CAPS eyebrow labels) with theme-safe cobalt contrast in light and dark modes.
  */
 @Composable
 fun PronunciationStrip(
@@ -179,6 +178,7 @@ fun PronunciationStrip(
     onSpeakSlow: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.extendedColors
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -189,7 +189,7 @@ fun PronunciationStrip(
                 .size(40.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(SkyBlue)
-                .clickable(onClick = onSpeakNormal),
+                .clickable(role = Role.Button, onClick = onSpeakNormal),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -207,13 +207,13 @@ fun PronunciationStrip(
                     .clip(RoundedCornerShape(8.dp))
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surface)
-                    .clickable(onClick = onSpeakSlow),
+                    .clickable(role = Role.Button, onClick = onSpeakSlow),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SlowMotionVideo,
                     contentDescription = stringResource(R.string.cd_speak_slow),
-                    tint = SkyBlueDark,
+                    tint = ext.cobaltText,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -228,7 +228,7 @@ fun PronunciationStrip(
             Text(
                 text = turkishPronunciation,
                 style = MaterialTheme.typography.titleMedium,
-                color = SkyBlueDark
+                color = ext.cobaltText
             )
         }
     }
@@ -246,6 +246,7 @@ fun TopGamificationBar(
     onHeartsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.extendedColors
     Surface(
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier.fillMaxWidth()
@@ -280,7 +281,7 @@ fun TopGamificationBar(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +296,7 @@ fun TopGamificationBar(
                         Text(
                             text = streakDays.toString(),
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (streakDays > 0) FlameOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (streakDays > 0) ext.flameText else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -312,7 +313,7 @@ fun TopGamificationBar(
                         Text(
                             text = "$totalXp",
                             style = MaterialTheme.typography.titleMedium,
-                            color = BeeGoldDark
+                            color = ext.amberText
                         )
                     }
 
@@ -320,9 +321,10 @@ fun TopGamificationBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onHeartsClick)
-                            .padding(horizontal = 2.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (hearts < 5L) ext.crimsonContainer else Color.Transparent)
+                            .clickable(role = Role.Button, onClick = onHeartsClick)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Favorite,
@@ -333,7 +335,7 @@ fun TopGamificationBar(
                         Text(
                             text = hearts.toString(),
                             style = MaterialTheme.typography.titleMedium,
-                            color = CardinalRed
+                            color = ext.crimsonText
                         )
                     }
                 }
@@ -347,7 +349,8 @@ fun TopGamificationBar(
 }
 
 /**
- * Connected non-button segmented selection control with crisp 1dp border and sentence-case labels.
+ * Connected non-button segmented selection control with crisp 1dp border, animated pill fill,
+ * and sentence-case labels.
  */
 @Composable
 fun <T> CleanSegmentedBar(
@@ -370,13 +373,23 @@ fun <T> CleanSegmentedBar(
     ) {
         items.forEach { item ->
             val selected = item == selectedItem
+            val bg by animateColorAsState(
+                targetValue = if (selected) activeColor else Color.Transparent,
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                label = "segBg"
+            )
+            val fg by animateColorAsState(
+                targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                label = "segFg"
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 42.dp)
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (selected) activeColor else Color.Transparent)
-                    .clickable { onSelect(item) }
+                    .background(bg)
+                    .clickable(role = Role.Tab) { onSelect(item) }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -384,7 +397,7 @@ fun <T> CleanSegmentedBar(
                     text = labelProvider(item),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = fg,
                     maxLines = 1
                 )
             }

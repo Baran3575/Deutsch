@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,9 +56,9 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.ui.components.DuolingoButton
 import com.example.ui.theme.CardinalRed
-import com.example.ui.theme.CardinalRedLight
 import com.example.ui.theme.FeatherGreen
 import com.example.ui.theme.FeatherGreenDark
+import com.example.ui.theme.extendedColors
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -73,6 +72,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+private fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return try {
+        context.getString(resId).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -84,9 +93,7 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -127,9 +134,7 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onAuthError("Google Sign-In yapılandırması bulunamadı (default_web_client_id).")
         return
     }
@@ -207,6 +212,7 @@ fun AuthScreen(
     }
 
     val canvasColor = MaterialTheme.colorScheme.surface
+    val ext = MaterialTheme.extendedColors
 
     Box(
         modifier = Modifier
@@ -219,14 +225,13 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Full-bleed architectural hero visual bleeding to y = 0 behind borderless header
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
+                    .height(352.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_berlin_1795849055609),
@@ -234,7 +239,7 @@ fun AuthScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(292.dp)
+                        .height(300.dp)
                         .align(Alignment.TopCenter)
                 )
 
@@ -242,11 +247,11 @@ fun AuthScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(110.dp)
+                        .height(116.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color(0x990B1114), Color.Transparent)
+                                colors = listOf(Color(0xAA0B1114), Color.Transparent)
                             )
                         )
                 )
@@ -277,11 +282,11 @@ fun AuthScreen(
                     )
                 }
 
-                // Smooth lower clearing transitioning into pure gallery canvas
+                // Smooth lower clearing transitioning into pure gallery/night canvas
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp)
+                        .height(142.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
@@ -293,11 +298,11 @@ fun AuthScreen(
                 // Mascot breaking the horizon with crisp figure-ground framing
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFF2FBF5),
+                    color = ext.mascotSurface,
                     border = BorderStroke(5.dp, canvasColor),
                     shadowElevation = 6.dp,
                     modifier = Modifier
-                        .size(124.dp)
+                        .size(128.dp)
                         .align(Alignment.BottomCenter)
                 ) {
                     Image(
@@ -309,12 +314,12 @@ fun AuthScreen(
                 }
             }
 
-            // Monumental headline + <=20-word supporting copy + single primary action (zero card clutter)
+            // Monumental headline + concise supporting copy + single primary action
             Column(
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -337,7 +342,7 @@ fun AuthScreen(
 
                 if (errorMessage != null) {
                     Surface(
-                        color = CardinalRedLight,
+                        color = ext.crimsonContainer,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, CardinalRed),
                         modifier = Modifier
@@ -347,7 +352,7 @@ fun AuthScreen(
                         Text(
                             text = errorMessage!!,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = CardinalRed,
+                            color = ext.crimsonText,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(14.dp),
                             textAlign = TextAlign.Center
@@ -399,7 +404,7 @@ fun AuthScreen(
                     } else null
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }

@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -12,6 +14,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -63,28 +68,27 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.Exercise
 import com.example.data.GermanTtsManager
+import com.example.data.VocabWord
 import com.example.ui.components.DuolingoButton
 import com.example.ui.components.GermanWordHeading
 import com.example.ui.components.PronunciationStrip
 import com.example.ui.theme.BeeGold
-import com.example.ui.theme.BeeGoldDark
 import com.example.ui.theme.CardinalRed
 import com.example.ui.theme.CardinalRedDark
-import com.example.ui.theme.CardinalRedLight
 import com.example.ui.theme.FeatherGreen
 import com.example.ui.theme.FeatherGreenDark
-import com.example.ui.theme.FeatherGreenLight
 import com.example.ui.theme.SkyBlue
-import com.example.ui.theme.SkyBlueDark
-import com.example.ui.theme.SkyBlueLight
+import com.example.ui.theme.extendedColors
 import com.example.viewmodel.AnswerFeedback
 import com.example.viewmodel.LessonSessionState
+import kotlinx.coroutines.delay
 
 @Composable
 fun LessonExerciseScreen(
@@ -128,6 +132,8 @@ fun LessonExerciseScreen(
     var selectedLeftId by remember(stateKey) { mutableStateOf<String?>(null) }
     var selectedRightId by remember(stateKey) { mutableStateOf<String?>(null) }
     val matchedIds = remember(stateKey) { mutableStateListOf<String>() }
+    var mismatchLeftId by remember(stateKey) { mutableStateOf<String?>(null) }
+    var mismatchRightId by remember(stateKey) { mutableStateOf<String?>(null) }
     var pairMistakeFlash by remember(stateKey) { mutableStateOf(false) }
 
     val chosenTokenIndices = remember(stateKey) { mutableStateListOf<Int>() }
@@ -138,6 +144,14 @@ fun LessonExerciseScreen(
             is Exercise.MultipleChoiceDeToTr -> tts.speak(exercise.word.fullGerman)
             is Exercise.PronunciationMatch -> tts.speak(exercise.word.fullGerman, slow = true)
             else -> Unit
+        }
+    }
+
+    LaunchedEffect(mismatchLeftId, mismatchRightId) {
+        if (mismatchLeftId != null || mismatchRightId != null) {
+            delay(550L)
+            mismatchLeftId = null
+            mismatchRightId = null
         }
     }
 
@@ -153,6 +167,8 @@ fun LessonExerciseScreen(
         is Exercise.PairMatching -> matchedIds.size == exercise.pairs.size
         is Exercise.WordBankBuild -> chosenTokenIndices.isNotEmpty()
     }
+
+    val ext = MaterialTheme.extendedColors
 
     Box(
         modifier = Modifier
@@ -216,7 +232,7 @@ fun LessonExerciseScreen(
                     Text(
                         text = session.hearts.toString(),
                         style = MaterialTheme.typography.titleMedium,
-                        color = CardinalRed
+                        color = ext.crimsonText
                     )
                 }
             }
@@ -256,12 +272,16 @@ fun LessonExerciseScreen(
                         exercise = exercise,
                         selectedLeftId = selectedLeftId,
                         selectedRightId = selectedRightId,
+                        mismatchLeftId = mismatchLeftId,
+                        mismatchRightId = mismatchRightId,
                         matchedIds = matchedIds,
                         mistakeFlash = pairMistakeFlash,
                         onPickLeft = { word ->
                             if (word.id !in matchedIds) {
                                 tts.speak(word.fullGerman)
                                 pairMistakeFlash = false
+                                mismatchLeftId = null
+                                mismatchRightId = null
                                 selectedLeftId = word.id
                                 val right = selectedRightId
                                 if (right != null) {
@@ -271,6 +291,8 @@ fun LessonExerciseScreen(
                                         selectedRightId = null
                                     } else {
                                         pairMistakeFlash = true
+                                        mismatchLeftId = word.id
+                                        mismatchRightId = right
                                         selectedLeftId = null
                                         selectedRightId = null
                                     }
@@ -280,6 +302,8 @@ fun LessonExerciseScreen(
                         onPickRight = { word ->
                             if (word.id !in matchedIds) {
                                 pairMistakeFlash = false
+                                mismatchLeftId = null
+                                mismatchRightId = null
                                 selectedRightId = word.id
                                 val left = selectedLeftId
                                 if (left != null) {
@@ -289,6 +313,8 @@ fun LessonExerciseScreen(
                                         selectedRightId = null
                                     } else {
                                         pairMistakeFlash = true
+                                        mismatchLeftId = left
+                                        mismatchRightId = word.id
                                         selectedLeftId = null
                                         selectedRightId = null
                                     }
@@ -380,7 +406,7 @@ fun LessonExerciseScreen(
             }
         }
 
-        // Brisk 180ms Ease-Out Feedback Drawer
+        // Brisk 180ms Ease-Out Feedback Drawer with theme-safe contrast and audio replay
         AnimatedVisibility(
             visible = session.feedback != AnswerFeedback.NONE,
             enter = slideInVertically(
@@ -396,17 +422,21 @@ fun LessonExerciseScreen(
                 .widthIn(max = 620.dp)
         ) {
             val isCorrect = session.feedback == AnswerFeedback.CORRECT
-            val bannerBg = if (isCorrect) FeatherGreenLight else CardinalRedLight
-            val titleColor = if (isCorrect) FeatherGreenDark else CardinalRedDark
+            val bannerBg = if (isCorrect) ext.emeraldContainer else ext.crimsonContainer
+            val titleColor = if (isCorrect) ext.emeraldText else ext.crimsonText
             val btnColor = if (isCorrect) FeatherGreen else CardinalRed
             val btnShadow = if (isCorrect) FeatherGreenDark else CardinalRedDark
+            val replayText = when (exercise) {
+                is Exercise.WordBankBuild -> exercise.word.exampleGerman
+                else -> exercise.word.fullGerman
+            }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(bannerBg)
             ) {
-                HorizontalDivider(color = btnColor.copy(alpha = 0.35f), thickness = 1.5.dp)
+                HorizontalDivider(color = btnColor.copy(alpha = 0.40f), thickness = 1.5.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -414,26 +444,48 @@ fun LessonExerciseScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Close,
-                            contentDescription = null,
-                            tint = titleColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = if (isCorrect) "Harika, doğru!" else "Doğru cevap",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = titleColor
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = titleColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = if (isCorrect) "Harika, doğru!" else "Doğru cevap",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = titleColor
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SkyBlue)
+                                .clickable(role = Role.Button) { tts.speak(replayText) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = stringResource(R.string.cd_speak_normal),
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
 
                     Text(
                         text = session.feedbackCorrectAnswer,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF0F171A)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     if (session.feedbackPronunciation.isNotBlank()) {
@@ -441,7 +493,7 @@ fun LessonExerciseScreen(
                             text = "Okunuşu: ${session.feedbackPronunciation}",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = SkyBlueDark
+                            color = ext.cobaltText
                         )
                     }
 
@@ -449,7 +501,7 @@ fun LessonExerciseScreen(
                         Text(
                             text = session.feedbackTip,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF334147)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -484,7 +536,6 @@ private fun MultipleChoiceContent(
         color = MaterialTheme.colorScheme.onSurface
     )
 
-    // Single clean surface-tint prompt block (zero nested card-in-card)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -524,7 +575,7 @@ private fun PronunciationMatchContent(
     selectedWordId: String?,
     locked: Boolean,
     tts: GermanTtsManager,
-    onSelect: (com.example.data.VocabWord) -> Unit
+    onSelect: (VocabWord) -> Unit
 ) {
     Text(
         text = "Türkçe okunuşuna göre doğru Almanca kelimeyi seç",
@@ -546,7 +597,7 @@ private fun PronunciationMatchContent(
                 .size(48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(SkyBlue)
-                .clickable { tts.speak(exercise.word.fullGerman, slow = true) },
+                .clickable(role = Role.Button) { tts.speak(exercise.word.fullGerman, slow = true) },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -588,11 +639,14 @@ private fun PairMatchingContent(
     exercise: Exercise.PairMatching,
     selectedLeftId: String?,
     selectedRightId: String?,
+    mismatchLeftId: String?,
+    mismatchRightId: String?,
     matchedIds: List<String>,
     mistakeFlash: Boolean,
-    onPickLeft: (com.example.data.VocabWord) -> Unit,
-    onPickRight: (com.example.data.VocabWord) -> Unit
+    onPickLeft: (VocabWord) -> Unit,
+    onPickRight: (VocabWord) -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     Text(
         text = "Almanca kelimeleri Türkçe anlamlarıyla eşleştir",
         style = MaterialTheme.typography.headlineSmall,
@@ -603,7 +657,7 @@ private fun PairMatchingContent(
         Text(
             text = "Tekrar dene, farklı bir çift seç.",
             style = MaterialTheme.typography.titleMedium,
-            color = CardinalRed
+            color = ext.crimsonText
         )
     }
 
@@ -618,11 +672,13 @@ private fun PairMatchingContent(
             exercise.shuffledGerman.forEach { word ->
                 val matched = word.id in matchedIds
                 val selected = selectedLeftId == word.id
+                val mismatched = mismatchLeftId == word.id
                 PairTile(
                     primaryText = word.fullGerman,
                     secondaryText = word.turkishPronunciation,
                     matched = matched,
                     selected = selected,
+                    mismatched = mismatched,
                     onClick = { onPickLeft(word) }
                 )
             }
@@ -634,11 +690,13 @@ private fun PairMatchingContent(
             exercise.shuffledTurkish.forEach { word ->
                 val matched = word.id in matchedIds
                 val selected = selectedRightId == word.id
+                val mismatched = mismatchRightId == word.id
                 PairTile(
                     primaryText = word.turkish,
                     secondaryText = null,
                     matched = matched,
                     selected = selected,
+                    mismatched = mismatched,
                     onClick = { onPickRight(word) }
                 )
             }
@@ -649,7 +707,7 @@ private fun PairMatchingContent(
         Text(
             text = "Tüm çiftler eşleşti. Kontrol et butonuna dokun.",
             style = MaterialTheme.typography.titleMedium,
-            color = FeatherGreenDark,
+            color = ext.emeraldText,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
@@ -662,17 +720,35 @@ private fun PairTile(
     secondaryText: String?,
     matched: Boolean,
     selected: Boolean,
+    mismatched: Boolean,
     onClick: () -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed && !matched) 2.dp else 0.dp,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "pairPressOffset"
+    )
+
     val borderColor = when {
         matched -> FeatherGreen
+        mismatched -> CardinalRed
         selected -> SkyBlue
         else -> MaterialTheme.colorScheme.outline
     }
     val bgColor = when {
-        matched -> FeatherGreenLight
-        selected -> SkyBlueLight
+        matched -> ext.emeraldContainer
+        mismatched -> ext.crimsonContainer
+        selected -> ext.cobaltContainer
         else -> MaterialTheme.colorScheme.surface
+    }
+    val textColor = when {
+        matched -> ext.emeraldText
+        mismatched -> ext.crimsonText
+        selected -> ext.cobaltText
+        else -> MaterialTheme.colorScheme.onSurface
     }
     val shape = RoundedCornerShape(10.dp)
 
@@ -681,14 +757,26 @@ private fun PairTile(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clip(shape)
-            .background(borderColor)
-            .padding(bottom = 2.dp)
-            .clickable(enabled = !matched, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = !matched,
+                role = Role.Button,
+                onClick = onClick
+            )
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 2.dp)
+                .clip(shape)
+                .background(borderColor)
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 62.dp)
+                .offset(y = pressOffset)
                 .clip(shape)
                 .background(bgColor)
                 .border(1.dp, borderColor, shape)
@@ -699,14 +787,14 @@ private fun PairTile(
             Text(
                 text = primaryText,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (matched) FeatherGreenDark else MaterialTheme.colorScheme.onSurface,
+                color = textColor,
                 textAlign = TextAlign.Center
             )
             if (secondaryText != null) {
                 Text(
                     text = secondaryText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SkyBlueDark,
+                    color = ext.cobaltText,
                     textAlign = TextAlign.Center
                 )
             }
@@ -726,13 +814,13 @@ private fun WordBankContent(
     onAddToken: (Int) -> Unit,
     onRemoveToken: (Int) -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     Text(
         text = "Cümleyi Almanca olarak kur",
         style = MaterialTheme.typography.headlineSmall,
         color = MaterialTheme.colorScheme.onSurface
     )
 
-    // Single clean surface-tint prompt block (zero nested boxes)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -754,13 +842,13 @@ private fun WordBankContent(
                 Icon(
                     imageVector = Icons.Rounded.Lightbulb,
                     contentDescription = null,
-                    tint = BeeGoldDark,
+                    tint = ext.amberText,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = if (showPronHint) "İpucunu gizle" else "Telaffuz ipucu",
-                    color = SkyBlueDark
+                    color = ext.cobaltText
                 )
             }
             TextButton(onClick = { tts.speak(exercise.word.exampleGerman, slow = true) }) {
@@ -771,7 +859,7 @@ private fun WordBankContent(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(text = "Dinle", color = SkyBlueDark)
+                Text(text = "Dinle", color = ext.cobaltText)
             }
         }
         if (showPronHint) {
@@ -780,16 +868,17 @@ private fun WordBankContent(
                 text = "Okunuşu: ${exercise.pronunciationHint}",
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = SkyBlueDark
+                color = ext.cobaltText
             )
         }
     }
 
-    // Clean hairline answer tray
+    // Clean hairline answer tray with smooth content-size animation
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 84.dp)
+            .animateContentSize(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
             .clip(RoundedCornerShape(12.dp))
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
@@ -846,6 +935,15 @@ private fun WordTokenTile(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed && enabled) 2.dp else 0.dp,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "tokenPressOffset"
+    )
+
     val borderColor = when {
         used -> MaterialTheme.colorScheme.outline
         highlighted -> SkyBlue
@@ -853,21 +951,36 @@ private fun WordTokenTile(
     }
     val bgColor = when {
         used -> MaterialTheme.colorScheme.surfaceVariant
-        highlighted -> SkyBlueLight
+        highlighted -> ext.cobaltContainer
         else -> MaterialTheme.colorScheme.surface
     }
     val shape = RoundedCornerShape(10.dp)
+
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(borderColor)
-            .padding(bottom = if (used) 0.dp else 2.dp)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
     ) {
+        if (!used) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(top = 2.dp)
+                    .clip(shape)
+                    .background(borderColor)
+            )
+        }
         Box(
             modifier = Modifier
                 .heightIn(min = 46.dp)
+                .offset(y = if (used) 0.dp else pressOffset)
                 .clip(shape)
                 .background(bgColor)
                 .border(1.dp, borderColor, shape)
@@ -877,7 +990,11 @@ private fun WordTokenTile(
             Text(
                 text = text,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (used) Color.Transparent else MaterialTheme.colorScheme.onSurface
+                color = when {
+                    used -> Color.Transparent
+                    highlighted -> ext.cobaltText
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
             )
         }
     }
@@ -891,8 +1008,17 @@ private fun ChoiceOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed && enabled) 2.dp else 0.dp,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "choicePressOffset"
+    )
+
     val borderColor = if (isSelected) SkyBlue else MaterialTheme.colorScheme.outline
-    val bgColor = if (isSelected) SkyBlueLight else MaterialTheme.colorScheme.surface
+    val bgColor = if (isSelected) ext.cobaltContainer else MaterialTheme.colorScheme.surface
     val shape = RoundedCornerShape(12.dp)
 
     Box(
@@ -900,14 +1026,26 @@ private fun ChoiceOptionCard(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(shape)
-            .background(borderColor)
-            .padding(bottom = 2.dp)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 2.dp)
+                .clip(shape)
+                .background(borderColor)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp)
+                .offset(y = pressOffset)
                 .clip(shape)
                 .background(bgColor)
                 .border(1.dp, borderColor, shape)
@@ -917,7 +1055,7 @@ private fun ChoiceOptionCard(
             Text(
                 text = text,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isSelected) SkyBlueDark else MaterialTheme.colorScheme.onSurface
+                color = if (isSelected) ext.cobaltText else MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -928,6 +1066,7 @@ private fun LessonCompletedCelebration(
     session: LessonSessionState,
     onDone: () -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -940,6 +1079,7 @@ private fun LessonCompletedCelebration(
             modifier = Modifier
                 .widthIn(max = 500.dp)
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -952,7 +1092,7 @@ private fun LessonCompletedCelebration(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFF2FBF5),
+                    color = ext.mascotSurface,
                     border = BorderStroke(3.dp, BeeGold),
                     modifier = Modifier.size(164.dp)
                 ) {
@@ -982,7 +1122,6 @@ private fun LessonCompletedCelebration(
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // Borderless 2-column hairline celebration summary (zero card-in-card boxes)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
                 Row(
                     modifier = Modifier
@@ -998,7 +1137,7 @@ private fun LessonCompletedCelebration(
                         Text(
                             text = "+${session.earnedXp} XP",
                             style = MaterialTheme.typography.headlineLarge,
-                            color = BeeGoldDark
+                            color = ext.amberText
                         )
                         Text(
                             text = "Kazanılan XP",
@@ -1016,7 +1155,7 @@ private fun LessonCompletedCelebration(
                         Text(
                             text = "%${session.accuracyPercent}",
                             style = MaterialTheme.typography.headlineLarge,
-                            color = FeatherGreenDark
+                            color = ext.emeraldText
                         )
                         Text(
                             text = "Doğruluk",
@@ -1027,6 +1166,8 @@ private fun LessonCompletedCelebration(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             DuolingoButton(
                 text = "Devam et",

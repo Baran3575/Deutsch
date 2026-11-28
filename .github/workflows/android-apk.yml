@@ -1,0 +1,161 @@
+name: Android APK Build (arm64-v8a & armeabi-v7a)
+
+on:
+  push:
+    branches: ["main", "master"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build arm64-v8a & armeabi-v7a APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK & accept licenses
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          mkdir -p "$SDK/licenses"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "build-tools;36.0.0" "platforms;android-36" >/dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Configure optional google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          fi
+
+      - name: Configure release signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/release-keystore.jks"
+            {
+              echo "KEYSTORE_PATH=${{ github.workspace }}/release-keystore.jks"
+              echo "STORE_PASSWORD=${STORE_PASSWORD}"
+              echo "KEY_PASSWORD=${KEY_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::notice::KEYSTORE_BASE64 not set; generating ephemeral CI signing keystore."
+            keytool -genkeypair -v \
+              -keystore "${{ github.workspace }}/ci-release.jks" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android123 \
+              -keypass android123 \
+              -dname "CN=HalloDeutsch CI, O=HalloDeutsch, C=TR"
+            {
+              echo "KEYSTORE_PATH=${{ github.workspace }}/ci-release.jks"
+              echo "STORE_PASSWORD=android123"
+              echo "KEY_PASSWORD=android123"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Build release APKs (arm64-v8a & armeabi-v7a)
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify ABIs and collect APKs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          ARM64_APK=$(find app/build/outputs/apk/release -name '*arm64-v8a*.apk' | head -n 1)
+          ARMV7_APK=$(find app/build/outputs/apk/release -name '*armeabi-v7a*.apk' | head -n 1)
+
+          if [ -z "$ARM64_APK" ] || [ -z "$ARMV7_APK" ]; then
+            echo "Expected both arm64-v8a and armeabi-v7a APKs in app/build/outputs/apk/release:" >&2
+            find app/build/outputs/apk -type f >&2 || true
+            exit 1
+          fi
+
+          if unzip -l "$ARM64_APK" | grep -E 'lib/(armeabi|arm64|mips|x86)' | grep -v 'lib/arm64-v8a/' | grep -q .; then
+            echo "arm64-v8a APK contains unexpected ABI libraries" >&2
+            exit 1
+          fi
+
+          if unzip -l "$ARMV7_APK" | grep -E 'lib/(armeabi|arm64|mips|x86)' | grep -v 'lib/armeabi-v7a/' | grep -q .; then
+            echo "armeabi-v7a APK contains unexpected ABI libraries" >&2
+            exit 1
+          fi
+
+          cp "$ARM64_APK" "dist/HalloDeutsch-arm64-v8a-release.apk"
+          cp "$ARMV7_APK" "dist/HalloDeutsch-armeabi-v7a-release.apk"
+
+          ls -lh dist
+          sha256sum dist/*.apk
+
+      - name: Upload arm64-v8a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HalloDeutsch-arm64-v8a
+          path: dist/HalloDeutsch-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload armeabi-v7a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HalloDeutsch-armeabi-v7a
+          path: dist/HalloDeutsch-armeabi-v7a-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload all APKs bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: HalloDeutsch-apks
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Attach APKs to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true

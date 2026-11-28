@@ -66,3 +66,10 @@ val NightTextSecondary = Color(0xFF93A6B1)
 val ArticleDerColor = SkyBlue
 val ArticleDieColor = CardinalRed
 val ArticleDasColor = Color(0xFF15803D)
+
+// High-contrast Dark Theme semantic text & article variants
+val EmeraldBright = Color(0xFF4ADE80)
+val CobaltBright = Color(0xFF60A5FA)
+val AmberBright = Color(0xFFFBBF24)
+val FlameBright = Color(0xFFFB923C)
+val CrimsonBright = Color(0xFFF87171)

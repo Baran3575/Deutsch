@@ -7,8 +7,77 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+enum class AppThemeMode(val label: String) {
+    SYSTEM("Sistem"),
+    LIGHT("Açık"),
+    DARK("Koyu")
+}
+
+@Immutable
+data class HalloExtendedColors(
+    val isDark: Boolean,
+    val emeraldText: Color,
+    val cobaltText: Color,
+    val amberText: Color,
+    val flameText: Color,
+    val crimsonText: Color,
+    val emeraldContainer: Color,
+    val cobaltContainer: Color,
+    val amberContainer: Color,
+    val crimsonContainer: Color,
+    val mascotSurface: Color,
+    val articleDer: Color,
+    val articleDie: Color,
+    val articleDas: Color
+)
+
+private val LightExtendedColors = HalloExtendedColors(
+    isDark = false,
+    emeraldText = FeatherGreenDark,
+    cobaltText = SkyBlueDark,
+    amberText = BeeGoldDark,
+    flameText = FlameOrangeDark,
+    crimsonText = CardinalRedDark,
+    emeraldContainer = FeatherGreenLight,
+    cobaltContainer = SkyBlueLight,
+    amberContainer = BeeGoldLight,
+    crimsonContainer = CardinalRedLight,
+    mascotSurface = Color(0xFFF2FBF5),
+    articleDer = ArticleDerColor,
+    articleDie = ArticleDieColor,
+    articleDas = ArticleDasColor
+)
+
+private val DarkExtendedColors = HalloExtendedColors(
+    isDark = true,
+    emeraldText = EmeraldBright,
+    cobaltText = CobaltBright,
+    amberText = AmberBright,
+    flameText = FlameBright,
+    crimsonText = CrimsonBright,
+    emeraldContainer = Color(0xFF0E2E1B),
+    cobaltContainer = Color(0xFF102544),
+    amberContainer = Color(0xFF332206),
+    crimsonContainer = Color(0xFF3A1418),
+    mascotSurface = Color(0xFF15261D),
+    articleDer = CobaltBright,
+    articleDie = CrimsonBright,
+    articleDas = EmeraldBright
+)
+
+val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }
+
+val MaterialTheme.extendedColors: HalloExtendedColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalExtendedColors.current
 
 private val LightColorScheme = lightColorScheme(
     primary = FeatherGreen,
@@ -77,11 +146,14 @@ fun HalloDeutschTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = AppShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = AppShapes,
+            content = content
+        )
+    }
 }

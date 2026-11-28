@@ -54,29 +54,31 @@ import com.example.data.CurriculumRepository
 import com.example.data.UserProgress
 import com.example.ui.components.CleanSegmentedBar
 import com.example.ui.components.DuolingoButton
-import com.example.ui.theme.BeeGoldDark
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.CardinalRed
 import com.example.ui.theme.CardinalRedDark
 import com.example.ui.theme.FeatherGreen
-import com.example.ui.theme.FeatherGreenDark
-import com.example.ui.theme.FlameOrange
 import com.example.ui.theme.SkyBlue
 import com.example.ui.theme.SkyBlueDark
+import com.example.ui.theme.extendedColors
 
 /**
  * Direct-to-content Profile & Progress Sheet with 1dp hairline metric grid, inline segmented
- * daily goal control, and zero decorative icon-box stat cards.
+ * daily goal & theme controls, and theme-safe high-contrast metrics.
  */
 @Composable
 fun ProfileScreen(
     progress: UserProgress,
     userEmail: String?,
     customWordCount: Int,
+    themeMode: AppThemeMode,
+    onChangeThemeMode: (AppThemeMode) -> Unit,
     onUpdateSettings: (displayName: String, dailyGoalXp: Long) -> Unit,
     onRefillHearts: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.extendedColors
     var showEditDialog by remember { mutableStateOf(false) }
 
     val totalLessons = CurriculumRepository.allLessons.size
@@ -105,7 +107,7 @@ fun ProfileScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFFF2FBF5),
+                        color = ext.mascotSurface,
                         border = BorderStroke(2.5.dp, FeatherGreen),
                         modifier = Modifier.size(64.dp)
                     ) {
@@ -125,7 +127,7 @@ fun ProfileScreen(
                         Text(
                             text = "9. sınıf Almanca · Seviye A1.1",
                             style = MaterialTheme.typography.bodySmall,
-                            color = FeatherGreenDark
+                            color = ext.emeraldText
                         )
                         if (!userEmail.isNullOrBlank()) {
                             Text(
@@ -149,7 +151,7 @@ fun ProfileScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             }
 
-            // 2x2 Architectural Hairline Metric Grid (pure typography + tabular numerals, zero icon-box cards)
+            // 2x2 Architectural Hairline Metric Grid
             item(key = "stats_grid") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -160,14 +162,14 @@ fun ProfileScreen(
                         MetricCell(
                             value = "${progress.streakDays}",
                             label = "Günlük seri",
-                            accentColor = FlameOrange,
+                            accentColor = ext.flameText,
                             modifier = Modifier.weight(1f)
                         )
                         VerticalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
                         MetricCell(
                             value = "${progress.totalXp}",
                             label = "Toplam XP",
-                            accentColor = BeeGoldDark,
+                            accentColor = ext.amberText,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -180,14 +182,14 @@ fun ProfileScreen(
                         MetricCell(
                             value = "${progress.completedLessons.size}/$totalLessons",
                             label = "Tamamlanan ders",
-                            accentColor = FeatherGreenDark,
+                            accentColor = ext.emeraldText,
                             modifier = Modifier.weight(1f)
                         )
                         VerticalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
                         MetricCell(
                             value = "${progress.masteredWordIds.size + customWordCount}/$totalVocab",
                             label = "Öğrenilen kelime",
-                            accentColor = SkyBlueDark,
+                            accentColor = ext.cobaltText,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -195,7 +197,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Inline Daily Goal Selector + Hearts Refill
+            // Inline Daily Goal Selector, Theme Mode Selector & Hearts Refill
             item(key = "daily_goal_settings") {
                 Column(
                     modifier = Modifier
@@ -232,6 +234,23 @@ fun ProfileScreen(
                         activeColor = FeatherGreen
                     )
 
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Görünüm teması",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    CleanSegmentedBar(
+                        items = AppThemeMode.entries,
+                        selectedItem = themeMode,
+                        labelProvider = { it.label },
+                        onSelect = onChangeThemeMode,
+                        activeColor = SkyBlue,
+                        modifier = Modifier.testTag("theme_mode_toggle")
+                    )
+
                     if (progress.hearts < 5L) {
                         Spacer(modifier = Modifier.height(4.dp))
                         DuolingoButton(
@@ -255,7 +274,7 @@ fun ProfileScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             }
 
-            // 8-Unit Curriculum Mastery Breakdown (grouped with whitespace, zero outer card box)
+            // 8-Unit Curriculum Mastery Breakdown
             item(key = "curriculum_mastery") {
                 Column(
                     modifier = Modifier
@@ -388,6 +407,7 @@ private fun EditProfileDialog(
     onDismiss: () -> Unit,
     onSave: (String, Long) -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     var name by remember { mutableStateOf(initialName) }
     var goal by remember { mutableLongStateOf(initialGoal) }
 
@@ -418,7 +438,7 @@ private fun EditProfileDialog(
                 enabled = name.isNotBlank(),
                 onClick = { onSave(name.trim(), goal) }
             ) {
-                Text("Kaydet", color = FeatherGreenDark)
+                Text("Kaydet", color = ext.emeraldText)
             }
         },
         dismissButton = {

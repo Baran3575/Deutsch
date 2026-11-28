@@ -1,11 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -56,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,12 +74,13 @@ import com.example.data.CurriculumUnit
 import com.example.data.GermanTtsManager
 import com.example.data.Lesson
 import com.example.data.UserProgress
+import com.example.ui.components.DuolingoButton
 import com.example.ui.components.GermanWordHeading
 import com.example.ui.components.PronunciationStrip
 import com.example.ui.theme.BeeGold
 import com.example.ui.theme.BeeGoldDark
 import com.example.ui.theme.FeatherGreen
-import com.example.ui.theme.FeatherGreenDark
+import com.example.ui.theme.extendedColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,9 +95,9 @@ fun LearnPathScreen(
     val completedSet = remember(progress.completedLessons) {
         progress.completedLessons.toSet()
     }
-    val activeLessonId = remember(completedSet) {
-        CurriculumRepository.allLessons.firstOrNull { it.id !in completedSet }?.id
-            ?: CurriculumRepository.allLessons.first().id
+    val activeLesson = remember(completedSet) {
+        CurriculumRepository.allLessons.firstOrNull { it.id !in completedSet }
+            ?: CurriculumRepository.allLessons.first()
     }
 
     Box(
@@ -100,9 +110,13 @@ fun LearnPathScreen(
                 .fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            // Direct borderless Daily Progress Strip (zero card cage, zero icon box)
+            // Direct borderless Daily Progress Strip + quick-resume action
             item(key = "daily_goal_strip") {
-                DailyGoalStrip(progress = progress)
+                DailyGoalStrip(
+                    progress = progress,
+                    nextLesson = activeLesson,
+                    onContinueLesson = { onStartLesson(activeLesson) }
+                )
             }
 
             items(
@@ -112,7 +126,7 @@ fun LearnPathScreen(
                 UnitPathSection(
                     unit = unit,
                     completedSet = completedSet,
-                    activeLessonId = activeLessonId,
+                    activeLessonId = activeLesson.id,
                     onOpenGuidebook = { guidebookUnit = unit },
                     onStartLesson = onStartLesson
                 )
@@ -128,18 +142,37 @@ fun LearnPathScreen(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
+            val unitNextLesson = remember(selectedUnit, completedSet) {
+                selectedUnit.lessons.firstOrNull { it.id !in completedSet }
+                    ?: selectedUnit.lessons.first()
+            }
             UnitGuidebookSheet(
                 unit = selectedUnit,
-                tts = tts
+                nextLesson = unitNextLesson,
+                tts = tts,
+                onStartLesson = { lesson ->
+                    guidebookUnit = null
+                    onStartLesson(lesson)
+                }
             )
         }
     }
 }
 
 @Composable
-private fun DailyGoalStrip(progress: UserProgress) {
+private fun DailyGoalStrip(
+    progress: UserProgress,
+    nextLesson: Lesson,
+    onContinueLesson: () -> Unit
+) {
+    val ext = MaterialTheme.extendedColors
     val goalRatio = (progress.dailyXp.toFloat() / progress.dailyGoalXp.coerceAtLeast(10L).toFloat())
         .coerceIn(0f, 1f)
+    val animatedRatio by animateFloatAsState(
+        targetValue = goalRatio,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "dailyGoalRatio"
+    )
     val reachedGoal = progress.dailyXp >= progress.dailyGoalXp
     val accent = if (reachedGoal) FeatherGreen else BeeGold
 
@@ -173,7 +206,7 @@ private fun DailyGoalStrip(progress: UserProgress) {
                 Text(
                     text = "${progress.dailyXp} / ${progress.dailyGoalXp} XP",
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (reachedGoal) FeatherGreenDark else BeeGoldDark
+                    color = if (reachedGoal) ext.emeraldText else ext.amberText
                 )
             }
 
@@ -186,15 +219,47 @@ private fun DailyGoalStrip(progress: UserProgress) {
                     .clip(RoundedCornerShape(3.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                if (goalRatio > 0f) {
+                if (animatedRatio > 0f) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(goalRatio.coerceAtLeast(0.03f))
+                            .fillMaxWidth(animatedRatio.coerceAtLeast(0.03f))
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(accent)
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                    .clickable(role = Role.Button, onClick = onContinueLesson)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sıradaki ders · Ünite ${nextLesson.unitNumber}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = nextLesson.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ext.emeraldText
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = stringResource(R.string.btn_start_lesson),
+                    tint = ext.emeraldText,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
@@ -211,6 +276,9 @@ private fun UnitPathSection(
 ) {
     val curveOffsetsDp = listOf(0f, -54f, 46f, -32f)
     val trackColor = MaterialTheme.colorScheme.outline
+    val completedCount = unit.lessons.count { it.id in completedSet }
+    val unitRatio = (completedCount.toFloat() / unit.lessons.size.coerceAtLeast(1).toFloat())
+        .coerceIn(0f, 1f)
 
     Column(
         modifier = Modifier
@@ -218,7 +286,7 @@ private fun UnitPathSection(
             .padding(top = 22.dp, start = 16.dp, end = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Bold Chromatic Color-Blocked Unit Banner (starts directly with heading, zero eyebrow above)
+        // Bold Chromatic Color-Blocked Unit Banner with integrated unit completion rule
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -226,7 +294,7 @@ private fun UnitPathSection(
                 .background(unit.shadowColor)
                 .padding(bottom = 3.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -241,49 +309,71 @@ private fun UnitPathSection(
                         }
                         drawPath(band, color = Color.White.copy(alpha = 0.08f))
                     }
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = unit.titleGerman,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Ünite ${unit.number} · ${unit.titleTurkish}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.90f)
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = unit.titleGerman,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Ünite ${unit.number} · ${unit.titleTurkish}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.90f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .testTag("unit_guidebook_${unit.number}")
+                            .clickable(role = Role.Button, onClick = onOpenGuidebook),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = stringResource(R.string.cd_guidebook),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
+                // Crisp integrated unit mastery bar along bottom of banner
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                        .testTag("unit_guidebook_${unit.number}")
-                        .clickable(onClick = onOpenGuidebook),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(Color.Black.copy(alpha = 0.16f))
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = stringResource(R.string.cd_guidebook),
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    if (unitRatio > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(unitRatio)
+                                .height(4.dp)
+                                .background(Color.White.copy(alpha = 0.85f))
+                        )
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Winding S-Curve Lesson Path with crisp dashed Bezier route
+        // Winding S-Curve Lesson Path with completed segments highlighted in unit accent
         Box(modifier = Modifier.fillMaxWidth()) {
             if (unit.lessons.size > 1) {
                 Canvas(
@@ -294,28 +384,32 @@ private fun UnitPathSection(
                     val count = unit.lessons.size
                     val centerX = size.width / 2f
                     val stepY = size.height / (count - 1).coerceAtLeast(1)
-                    val path = Path()
-                    for (i in 0 until count) {
+                    for (i in 1 until count) {
+                        val prevLesson = unit.lessons[i - 1]
+                        val currLesson = unit.lessons[i]
+                        val segmentCompleted = prevLesson.id in completedSet &&
+                            (currLesson.id in completedSet || currLesson.id == activeLessonId)
+
+                        val prevX = centerX + curveOffsetsDp[(i - 1) % curveOffsetsDp.size].dp.toPx()
+                        val prevY = stepY * (i - 1)
                         val x = centerX + curveOffsetsDp[i % curveOffsetsDp.size].dp.toPx()
                         val y = stepY * i
-                        if (i == 0) {
-                            path.moveTo(x, y)
-                        } else {
-                            val prevX = centerX + curveOffsetsDp[(i - 1) % curveOffsetsDp.size].dp.toPx()
-                            val prevY = stepY * (i - 1)
-                            val midY = (prevY + y) / 2f
-                            path.cubicTo(prevX, midY, x, midY, x, y)
+                        val midY = (prevY + y) / 2f
+
+                        val segmentPath = Path().apply {
+                            moveTo(prevX, prevY)
+                            cubicTo(prevX, midY, x, midY, x, y)
                         }
-                    }
-                    drawPath(
-                        path = path,
-                        color = trackColor,
-                        style = Stroke(
-                            width = 3.5.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 14f), 0f)
+                        drawPath(
+                            path = segmentPath,
+                            color = if (segmentCompleted) unit.primaryColor else trackColor,
+                            style = Stroke(
+                                width = 3.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = if (segmentCompleted) null else PathEffect.dashPathEffect(floatArrayOf(12f, 14f), 0f)
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -324,6 +418,7 @@ private fun UnitPathSection(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                val ext = MaterialTheme.extendedColors
                 unit.lessons.forEachIndexed { idx, lesson ->
                     val isCompleted = lesson.id in completedSet
                     val isActive = lesson.id == activeLessonId
@@ -371,8 +466,8 @@ private fun UnitPathSection(
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                 color = when {
-                                    isActive -> unit.primaryColor
-                                    isCompleted -> BeeGoldDark
+                                    isActive -> ext.emeraldText
+                                    isCompleted -> ext.amberText
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
@@ -391,9 +486,10 @@ private fun UnitPathSection(
 
 @Composable
 private fun MascotPathCompanion() {
+    val ext = MaterialTheme.extendedColors
     Surface(
         shape = CircleShape,
-        color = Color(0xFFF2FBF5),
+        color = ext.mascotSurface,
         border = BorderStroke(2.5.dp, FeatherGreen),
         modifier = Modifier.size(62.dp)
     ) {
@@ -415,6 +511,14 @@ private fun LessonPathNode(
     isActive: Boolean,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed) 4.dp else 0.dp,
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "nodePressOffset"
+    )
+
     val faceColor = when {
         isCompleted -> BeeGold
         isActive -> unitColor
@@ -430,14 +534,19 @@ private fun LessonPathNode(
         modifier = Modifier
             .size(92.dp)
             .testTag("lesson_node_${lesson.id}")
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
     ) {
         // Static high-contrast architectural focus ring on active node (zero idle bobbing loop)
         if (isActive) {
             Box(
                 modifier = Modifier
                     .size(90.dp)
-                    .border(2.5.dp, unitColor.copy(alpha = 0.45f), CircleShape)
+                    .border(2.5.dp, unitColor.copy(alpha = 0.50f), CircleShape)
             )
         }
         // 3D depth lip
@@ -448,10 +557,11 @@ private fun LessonPathNode(
                 .clip(CircleShape)
                 .background(shadowColor)
         )
-        // Tactile circular face
+        // Tactile circular face with 3D press depression
         Box(
             modifier = Modifier
                 .size(74.dp)
+                .offset(y = pressOffset)
                 .clip(CircleShape)
                 .background(faceColor)
                 .drawBehind {
@@ -480,15 +590,20 @@ private fun LessonPathNode(
 @Composable
 private fun UnitGuidebookSheet(
     unit: CurriculumUnit,
-    tts: GermanTtsManager
+    nextLesson: Lesson,
+    tts: GermanTtsManager,
+    onStartLesson: (Lesson) -> Unit
 ) {
+    val ext = MaterialTheme.extendedColors
     val unitWords = remember(unit.number) {
         CurriculumRepository.allWords.filter { it.unitNumber == unit.number }
     }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
     ) {
         item {
             Text(
@@ -499,7 +614,17 @@ private fun UnitGuidebookSheet(
             Text(
                 text = "Ünite ${unit.number} · ${unit.titleTurkish}",
                 style = MaterialTheme.typography.bodyLarge,
-                color = unit.primaryColor
+                color = ext.emeraldText
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            DuolingoButton(
+                text = "${nextLesson.title} dersine başla",
+                onClick = { onStartLesson(nextLesson) },
+                containerColor = unit.primaryColor,
+                shadowColor = unit.shadowColor,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -523,7 +648,7 @@ private fun UnitGuidebookSheet(
             Text(
                 text = "Türkçe telaffuz ipucu",
                 style = MaterialTheme.typography.titleMedium,
-                color = FeatherGreenDark
+                color = ext.emeraldText
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
