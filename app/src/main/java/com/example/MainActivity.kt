@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.FirebaseRuntime
 import com.example.data.HalloDeutschRepository
 import com.example.data.UiState
 import com.example.data.UserProgress
@@ -80,10 +81,7 @@ import com.example.ui.theme.FeatherGreen
 import com.example.ui.theme.HalloDeutschTheme
 import com.example.ui.theme.extendedColors
 import com.example.viewmodel.HalloDeutschViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 private const val PREFS_NAME = "hallodeutsch_prefs"
 private const val KEY_THEME_MODE = "theme_mode"
@@ -95,10 +93,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val prefs = remember(context) {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                runCatching {
+                    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                }.getOrNull()
             }
             var themeMode by remember {
-                val saved = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
+                val saved = runCatching {
+                    prefs?.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
+                }.getOrNull()
                 mutableStateOf(
                     AppThemeMode.entries.firstOrNull { it.name == saved } ?: AppThemeMode.SYSTEM
                 )
@@ -115,7 +117,9 @@ class MainActivity : ComponentActivity() {
                     themeMode = themeMode,
                     onChangeThemeMode = { nextMode ->
                         themeMode = nextMode
-                        prefs.edit().putString(KEY_THEME_MODE, nextMode.name).apply()
+                        runCatching {
+                            prefs?.edit()?.putString(KEY_THEME_MODE, nextMode.name)?.apply()
+                        }
                     }
                 )
             }
@@ -140,26 +144,34 @@ fun AppContent(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     onChangeThemeMode: (AppThemeMode) -> Unit = {}
 ) {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseAuth = remember(context) { FirebaseRuntime.authOrNull(context) }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) {
+            onDispose {}
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
+    if (firebaseAuth == null || user == null) {
         AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            firebaseConfigured = firebaseAuth != null,
+            onAuthSuccess = { currentUser = FirebaseRuntime.authOrNull(context)?.currentUser }
         )
     } else {
         val uid = user.uid
         val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Öğrenci"
         key(uid) {
             AuthenticatedHalloDeutschApp(
+                firebaseAuth = firebaseAuth,
                 currentUserId = uid,
                 initialDisplayName = displayName,
                 userEmail = user.email,
@@ -172,23 +184,53 @@ fun AppContent(
 
 @Composable
 private fun AuthenticatedHalloDeutschApp(
+    firebaseAuth: FirebaseAuth,
     currentUserId: String,
     initialDisplayName: String,
     userEmail: String?,
     themeMode: AppThemeMode,
     onChangeThemeMode: (AppThemeMode) -> Unit
 ) {
+    val context = LocalContext.current
+    val databaseId = remember(context) {
+        runCatching { context.getString(R.string.firestore_database_id) }.getOrDefault("")
+    }
+    val firestore = remember(context, databaseId) {
+        if (databaseId.isBlank()) null else FirebaseRuntime.firestoreOrNull(context, databaseId)
+    }
+    if (firestore == null) {
+        val ext = MaterialTheme.extendedColors
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Bağlantı Hatası",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = ext.crimsonText
+                )
+                Text(
+                    text = stringResource(R.string.auth_firebase_not_configured),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
+
     val viewModel: HalloDeutschViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
+                checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 HalloDeutschViewModel(
-                    repository = HalloDeutschRepository(db),
+                    repository = HalloDeutschRepository(firestore, firebaseAuth),
                     currentUserId = currentUserId,
                     initialDisplayName = initialDisplayName
                 )
@@ -197,9 +239,10 @@ private fun AuthenticatedHalloDeutschApp(
     )
 
     val tts = rememberGermanTts()
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
 
     val progressState by viewModel.userProgressState.collectAsStateWithLifecycle()
     val customWordsState by viewModel.customWordsState.collectAsStateWithLifecycle()
@@ -408,6 +451,7 @@ private fun AuthenticatedHalloDeutschApp(
                                     onRefillHearts = { viewModel.refillHearts() },
                                     onSignOut = {
                                         signOutWithCleanup(
+                                            context = context,
                                             credentialManager = credentialManager,
                                             scope = scope
                                         )

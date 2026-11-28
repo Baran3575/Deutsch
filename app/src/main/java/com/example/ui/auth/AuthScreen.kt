@@ -2,6 +2,7 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -54,6 +55,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.data.FirebaseRuntime
 import com.example.ui.components.DuolingoButton
 import com.example.ui.theme.CardinalRed
 import com.example.ui.theme.FeatherGreen
@@ -63,14 +65,18 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun resolveDefaultWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -84,13 +90,21 @@ private fun resolveDefaultWebClientId(context: Context): String? {
 
 fun attemptAutoSignIn(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val auth = FirebaseRuntime.authOrNull(context) ?: run {
+        onUnauthenticated()
+        return
+    }
+    if (auth.currentUser != null) {
         onAuthSuccess()
+        return
+    }
+    if (credentialManager == null) {
+        onUnauthenticated()
         return
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
@@ -108,19 +122,19 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val activity = context as? Activity ?: run {
+            val activity = context.findActivity() ?: run {
                 onUnauthenticated()
                 return@launch
             }
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             onUnauthenticated()
         }
     }
@@ -128,12 +142,20 @@ fun attemptAutoSignIn(
 
 fun onGoogleSignInClicked(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val auth = FirebaseRuntime.authOrNull(context) ?: run {
+        onAuthError(context.getString(R.string.auth_firebase_not_configured))
+        return
+    }
+    if (credentialManager == null) {
+        onAuthError(context.getString(R.string.auth_credential_manager_unavailable))
+        return
+    }
     val clientId = resolveDefaultWebClientId(context) ?: run {
         onAuthError("Google Sign-In yapılandırması bulunamadı (default_web_client_id).")
         return
@@ -145,12 +167,12 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val activity = context as? Activity
+            val activity = context.findActivity()
                 ?: throw IllegalStateException("Giriş için geçerli bir Activity bulunamadı.")
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
                 onAuthError("Beklenmeyen kimlik bilgisi türü alındı.")
@@ -158,7 +180,7 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Giriş başarısız oldu. Tekrar deneyin.")
         }
@@ -166,18 +188,19 @@ fun onGoogleSignInClicked(
 }
 
 fun signOutWithCleanup(
-    credentialManager: CredentialManager,
+    context: Context,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { FirebaseRuntime.authOrNull(context)?.signOut() }
                 onSignOutComplete()
             }
         }
@@ -186,17 +209,27 @@ fun signOutWithCleanup(
 
 @Composable
 fun AuthScreen(
+    firebaseConfigured: Boolean = true,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
+    val missingConfigMessage = stringResource(R.string.auth_firebase_not_configured)
 
-    var isAutoChecking by remember { mutableStateOf(true) }
+    var isAutoChecking by remember(firebaseConfigured) { mutableStateOf(firebaseConfigured) }
     var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember(firebaseConfigured) {
+        mutableStateOf(if (firebaseConfigured) null else missingConfigMessage)
+    }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(firebaseConfigured) {
+        if (!firebaseConfigured) {
+            isAutoChecking = false
+            return@LaunchedEffect
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -386,7 +419,7 @@ fun AuthScreen(
                             }
                         )
                     },
-                    enabled = !isLoading && !isAutoChecking,
+                    enabled = firebaseConfigured && !isLoading && !isAutoChecking,
                     containerColor = FeatherGreen,
                     shadowColor = FeatherGreenDark,
                     modifier = Modifier

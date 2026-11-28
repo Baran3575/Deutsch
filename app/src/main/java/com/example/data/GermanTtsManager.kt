@@ -14,19 +14,30 @@ class GermanTtsManager(context: Context) {
     private var ready = false
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val result = tts?.setLanguage(Locale.GERMAN)
-                ready = result != TextToSpeech.LANG_MISSING_DATA &&
-                    result != TextToSpeech.LANG_NOT_SUPPORTED
-                if (!ready) {
-                    // Fallback to default locale so TTS still attempts playback gracefully
-                    Log.w("GermanTts", "German TTS voice not installed; falling back to default")
-                    ready = true
+        try {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                try {
+                    if (status == TextToSpeech.SUCCESS) {
+                        val result = tts?.setLanguage(Locale.GERMAN)
+                        ready = result != TextToSpeech.LANG_MISSING_DATA &&
+                            result != TextToSpeech.LANG_NOT_SUPPORTED
+                        if (!ready) {
+                            // Fallback to default locale so TTS still attempts playback gracefully
+                            Log.w("GermanTts", "German TTS voice not installed; falling back to default")
+                            ready = true
+                        }
+                    } else {
+                        Log.w("GermanTts", "TextToSpeech init failed with status=$status")
+                    }
+                } catch (e: Exception) {
+                    Log.w("GermanTts", "TextToSpeech language setup failed: ${e.message}")
+                    ready = false
                 }
-            } else {
-                Log.w("GermanTts", "TextToSpeech init failed with status=$status")
             }
+        } catch (t: Throwable) {
+            Log.w("GermanTts", "TextToSpeech unavailable on device: ${t.message}")
+            tts = null
+            ready = false
         }
     }
 

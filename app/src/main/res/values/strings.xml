@@ -5,6 +5,8 @@
     <string name="auth_welcome_subtitle">9. sınıf A1.1 müfredatı, sesli okunuş rehberi ve kısa günlük alıştırmalarla kelime hazineni geliştir.</string>
     <string name="auth_google_sign_in">Google ile giriş yap</string>
     <string name="auth_signing_in">Giriş yapılıyor…</string>
+    <string name="auth_firebase_not_configured">Firebase yapılandırması bu APK paketinde eksik (google-services.json). Google ile giriş yapabilmek için projeye google-services.json ekleyerek yeniden derleyin.</string>
+    <string name="auth_credential_manager_unavailable">Bu cihazda Google Kimlik Yöneticisi başlatılamadı. Google Play Hizmetlerini güncelleyip tekrar deneyin.</string>
     <string name="nav_learn">Öğren</string>
     <string name="nav_vocab">Sözlük</string>
     <string name="nav_pronunciation">Telaffuz</string>
